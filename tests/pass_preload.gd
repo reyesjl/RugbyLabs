@@ -205,12 +205,129 @@ func check_infield_skip() -> void:
 		if game.player == outside or game.tackle: break
 	check(game.player == outside, "Moving infield took away the skip to the edge")
 
+func kick_button(button: JoyButton, pressed: bool) -> void:
+	var event := InputEventJoypadButton.new()
+	event.device = PAD
+	event.button_index = button
+	event.pressed = pressed
+	game._unhandled_input(event)
+
+func await_reception(receiver: Drill.Runner) -> bool:
+	for frame in 90:
+		await tick()
+		if game.player == receiver and game.phase not in [Drill.Phase.SECURE, Drill.Phase.FLIGHT]: return true
+	check(false, "Receiver never finished securing the ball")
+	return false
+
+func send_kick_input(pressed: bool, button: JoyButton, key: Key) -> void:
+	if key == KEY_NONE:
+		kick_button(button, pressed)
+		return
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = pressed
+	game._unhandled_input(event)
+
+func check_queued_kick(kind: int, button: JoyButton, hold: bool, key := KEY_NONE) -> void:
+	await first_pass()
+	var receiver := game.incoming_receiver
+	var send := send_kick_input.bind(button, key)
+	send.call(true)
+	game.pending_action.started_usec -= 430000
+	var started_at := game.pending_action.started_usec
+	if not hold:
+		send.call(false)
+	var duration := game.pending_action.released_duration
+	var timing := game.sweep
+	check(game.phase == Drill.Phase.FLIGHT and game.pending_action.kind == Drill.ReceivingAction.Kind.KICK, "Incoming kick interrupted the flight")
+	if not await await_reception(receiver): return
+	if hold:
+		check(game.phase == Drill.Phase.KICK_CHARGE and game.charge_started_usec == started_at, "Catch released or restarted a held kick")
+		send.call(false)
+	else:
+		check(is_equal_approx(game.held_time, duration), "Queued kick changed its charge after release")
+	check(game.kick_kind == kind, "Queued kick used the wrong type")
+	if kind == Drill.Runner.Kick.DROP_GOAL:
+		check(game.phase == Drill.Phase.KICK_SET and is_equal_approx(game.sweep, timing), "Drop goal lost the selected accuracy")
+	else:
+		check(game.phase == Drill.Phase.KICK_DROP_BALL and game.power > 0.35, "Queued field kick missed its strike")
+
+	for frame in 75:
+		await tick()
+		if game.phase == Drill.Phase.KICK_CHASE: break
+	check(game.phase == Drill.Phase.KICK_CHASE and game.released_by == receiver and not game.ball.freeze, "Receiver did not put the kick into play")
+
+func check_queued_skills() -> void:
+	for gesture: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2(0.45, 0.88), Vector2(-0.45, 0.88)]:
+		await first_pass()
+		var receiver := game.incoming_receiver
+		trigger(-1, true)
+		kick_button(JOY_BUTTON_X, true)
+		trigger(-1, false)
+		axis(JOY_AXIS_RIGHT_X, gesture.x)
+		axis(JOY_AXIS_RIGHT_Y, gesture.y)
+		await tick()
+		axis(JOY_AXIS_RIGHT_X, 0)
+		axis(JOY_AXIS_RIGHT_Y, 0)
+		kick_button(JOY_BUTTON_X, false)
+		check(game.pending_action.kind == Drill.ReceivingAction.Kind.SKILL, "A stale release replaced the skill")
+		if not await await_reception(receiver): return
+		check(game.phase == Drill.Phase.CARRY and game.pending_action.kind == Drill.ReceivingAction.Kind.NONE, "Catch repeated the replaced action")
+		if gesture.y == 0:
+			check(game.step_side == int(gesture.x) and game.step_elapsed < game.STEP_TIME, "Wrong sidestep on receipt")
+		elif gesture.y < 0:
+			check(game.drive_elapsed < game.DRIVE_TIME and game.player.bump_clip != &"", "Missing bump on receipt")
+		else:
+			await tick()
+			check(game.stick_move == Drill.StickMove.FEND and game.fend_side == signf(gesture.x) and absf(game.player.fend) > 0, "Released fend never extended on receipt")
+			for frame in 30: await tick()
+			check(game.stick_move != Drill.StickMove.FEND, "Queued fend stuck after release")
+
+	await first_pass()
+	for frame in 90:
+		await tick()
+		if game.phase == Drill.Phase.SECURE: break
+	check(game.phase == Drill.Phase.SECURE, "Missing catch for late sidestep")
+	axis(JOY_AXIS_RIGHT_X, -1)
+	await tick()
+	axis(JOY_AXIS_RIGHT_X, 0)
+	check(game.pending_action.kind == Drill.ReceivingAction.Kind.SKILL, "Control handoff swallowed a fresh flick")
+
+	await first_pass()
+	kick_button(JOY_BUTTON_B, true)
+	check(game.get_node("HUD/Sweep").visible, "Missing incoming drop goal meter")
+	trigger(1, true)
+	kick_button(JOY_BUTTON_B, false)
+	check(game.queued_side == 1 and not game.get_node("HUD/Sweep").visible, "Pass did not replace the drop goal")
+	trigger(1, false)
+	kick_button(JOY_BUTTON_Y, true)
+	game.ball.landed = true
+	await tick()
+	check(game.pending_action.kind == Drill.ReceivingAction.Kind.NONE, "A dropped pass retained a grubber")
+	kick_button(JOY_BUTTON_Y, false)
+
 func replay() -> void:
 	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	GridFixture.start(game, 2) # Standalone 3 v 2
 	game.set_physics_process(false)
 	game.pad = PAD
+	await check_queued_kick(Drill.Runner.Kick.CHIP, JOY_BUTTON_X, false)
+	await check_queued_kick(Drill.Runner.Kick.PUNT, JOY_BUTTON_A, true)
+	await check_queued_kick(Drill.Runner.Kick.GRUBBER, JOY_BUTTON_Y, false)
+	await check_queued_kick(Drill.Runner.Kick.DROP_GOAL, JOY_BUTTON_B, false)
+	await check_queued_kick(Drill.Runner.Kick.GRUBBER, JOY_BUTTON_Y, true, KEY_G)
+	await check_queued_skills()
+	game.restart_mode()
+	game.begin_pass(1, -1)
+	game.release_pass(0.01)
+	for frame in 20:
+		await tick()
+		if game.phase == Drill.Phase.FLIGHT: break
+	check(game.incoming_receiver != null and not game.receiving_input(), "An unassisted pip consumed loose-ball controls")
+	kick_button(JOY_BUTTON_Y, true)
+	check(game.pending_action.kind == Drill.ReceivingAction.Kind.NONE, "Loose-ball Y queued a grubber on an unassisted throw")
+	kick_button(JOY_BUTTON_Y, false)
 	for keep_held: bool in [false, true]: await check_chain(keep_held)
 	await check_released_pop()
 	await check_late_charge(0.125, "Pop")
@@ -273,5 +390,5 @@ func replay() -> void:
 	await check_infield_skip()
 	game.free()
 	await create_timer(0.25).timeout
-	if not failed: print("Preload passed: pip, locked pop, late held charge through catch, full power, cancel and bounce.")
+	if not failed: print("Receiving actions passed: four kicks, both steps, bump, fend, replacement, cancellation and chained passing.")
 	quit(1 if failed else 0)

@@ -50,6 +50,7 @@ var tackle_went_out := false
 var tackle: FrontTackle
 var square_contacts := 0
 var fend_age := INF
+var queued_fend_left := 0.0
 
 const Phase = Possession.Phase
 var ball := Runner.Ball.new()
@@ -108,15 +109,17 @@ var running := false
 var pass_side := 0
 var pass_pose_side := 0
 var incoming_receiver: Runner
+var incoming_targeted := false
 var incoming_deadline := 0.0
-var pending_pass := preload("res://gameplay/ball/pass_preload.gd").new()
+const ReceivingAction = preload("res://gameplay/ball/receiving_action.gd")
+var pending_action := ReceivingAction.new()
 var queued_side: int:
-	get: return pending_pass.side
+	get: return pending_action.choice if pending_action.kind == ReceivingAction.Kind.PASS else 0
 var queued_duration: float:
-	get: return pending_pass.released_duration
+	get: return pending_action.released_duration
 var queued_start_usec: int:
-	get: return pending_pass.started_usec
-	set(value): pending_pass.started_usec = value
+	get: return pending_action.started_usec
+	set(value): pending_action.started_usec = value
 var phase: Possession.Phase:
 	get: return possession.phase
 	set(value): possession.phase = value
@@ -450,7 +453,7 @@ func refresh_input() -> void:
 	if charging() and charge_device >= 0 and charge_device != next_pad:
 		rearm()
 	if next_pad != pad:
-		clear_queued_pass()
+		clear_receiving_action()
 		tutorial_uses_pad = next_pad >= 0
 		punt_modifier = false
 		loose_y_device = -2
@@ -574,6 +577,7 @@ func track_carrier_colliders(dt := 0.0) -> void:
 		pitch_audio.update_boot(i, sole, velocity.length())
 
 func clear_carrier_controls() -> void:
+	queued_fend_left = 0.0
 	fend_contact.target = null
 	fend_contact.pushed = null
 	player.fend_target_side = 0
@@ -738,16 +742,26 @@ func pass_button_edge(index: int, pressed: bool, device: int) -> void:
 		return
 	pass_input(-1 if index == 0 else 1, pressed, device)
 
-func clear_queued_pass() -> void:
-	if pending_pass.clear(): $HUD/PowerBar.hide()
+func clear_receiving_action() -> void:
+	if pending_action.kind != ReceivingAction.Kind.NONE:
+		pending_action.clear()
+		$HUD/PowerBar.hide()
+		$HUD/Sweep.hide()
+
+func receiving_input() -> bool:
+	# Unassisted throws can still suggest a runner for switching. A and Y must
+	# remain available for contesting that loose ball until someone catches it.
+	return (incoming_targeted or phase == Phase.SECURE) and possession.accepts_preload(player, incoming_receiver, incoming_deadline)
 
 func clear_incoming_pass() -> void:
-	clear_queued_pass()
+	clear_receiving_action()
 	incoming_receiver = null
+	incoming_targeted = false
 
 func pass_input(side: int, pressed: bool, device: int) -> void:
 	if possession.accepts_preload(player, incoming_receiver, incoming_deadline):
-		if pending_pass.input(side, pressed, device): $HUD/PowerBar.hide()
+		pending_action.button(ReceivingAction.Kind.PASS, side, pressed, device)
+		update_preload_meter()
 		return
 	if pressed and device == charge_device and side == -pass_side and phase in [Phase.GATHER, Phase.THROW]:
 		rearm()
@@ -778,7 +792,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_instance_valid(camera_settings) and camera_settings.visible:
 		camera_settings.save_settings()
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		clear_queued_pass()
+		clear_receiving_action()
 		pass_keys_held.fill(false)
 		punt_modifier = false
 		clear_carrier_controls()
@@ -825,7 +839,7 @@ func open_menu() -> void:
 	if course.sideline: course.sideline.stream_paused = true
 	if course.coach_whistle: course.coach_whistle.stream_paused = true
 	practice_coach.voice.stream_paused = true
-	clear_queued_pass()
+	clear_receiving_action()
 	tutorial_audio.stream_paused = true
 	whistle_audio.stream_paused = true
 	loose_y_device = -2
@@ -999,7 +1013,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.button_index:
 			JOY_BUTTON_X: kick_input(event.pressed, pad)
 			JOY_BUTTON_A:
-				if phase in [Phase.FLIGHT, Phase.TRY_LOOSE, Phase.KICK_CHASE] or phase == Phase.TRY_READY or (phase == Phase.CARRY and event.pressed and can_start_try(move_input(), punt_modifier)):
+				if receiving_input():
+					kick_input(event.pressed, pad, Runner.Kick.PUNT)
+				elif phase in [Phase.FLIGHT, Phase.TRY_LOOSE, Phase.KICK_CHASE] or phase == Phase.TRY_READY or (phase == Phase.CARRY and event.pressed and can_start_try(move_input(), punt_modifier)):
 					try_input(event.pressed, pad)
 				else:
 					kick_input(event.pressed, pad, Runner.Kick.PUNT)
@@ -1077,6 +1093,20 @@ func cut_opposition(input: Vector2, side: int) -> float:
 func update_skill(dt: float, stick: Vector2) -> void:
 	if phase != Phase.CARRY:
 		buffered_step = 0
+	if receiving_input():
+		if stick.length() < 0.28:
+			stick_move = StickMove.READY
+		elif stick_move == StickMove.READY and stick.length() >= 0.62:
+			pending_action.skill(stick)
+			update_preload_meter()
+			stick_move = StickMove.WAIT_NEUTRAL
+		elif pending_action.kind == ReceivingAction.Kind.SKILL and is_fend_gesture(pending_action.gesture) and is_fend_gesture(stick):
+			pending_action.gesture = stick
+		return
+	if queued_fend_left > 0.0:
+		queued_fend_left = maxf(0.0, queued_fend_left - dt)
+		if phase == Phase.CARRY and stick.length() < 0.28:
+			return
 	if stick.length() < 0.28:
 		stick_move = StickMove.READY
 	elif phase != Phase.CARRY or drive_elapsed < DRIVE_TIME:
@@ -1113,6 +1143,9 @@ func update_skill(dt: float, stick: Vector2) -> void:
 			stick_move = StickMove.WAIT_NEUTRAL
 		elif absf(stick.x) >= 0.20:
 			fend_side = 1 if stick.x > 0.0 else -1
+
+func is_fend_gesture(stick: Vector2) -> bool:
+	return stick.y >= 0.24 and absf(stick.x) * 0.90 <= stick.y
 
 func carrying_into_contact() -> bool:
 	return possession.carrying_into_contact()
@@ -1731,13 +1764,46 @@ func update_ball_gaze(dt: float, movement: Vector3) -> void:
 	if attention > 0.0 or not player.ball_look.is_zero_approx():
 		player.look_at_ball(ball.global_position, attention, dt)
 
+func update_preload_meter() -> void:
+	if pending_action.kind == ReceivingAction.Kind.KICK and pending_action.choice == Runner.Kick.DROP_GOAL:
+		sample_drop_goal(incoming_receiver, incoming_receiver.last_motion, pending_action.duration())
+		return
+	$HUD/Sweep.hide()
+	match pending_action.kind:
+		ReceivingAction.Kind.PASS: show_power(pending_action.duration() / MAX_HOLD)
+		ReceivingAction.Kind.KICK: show_power(lerpf(0.05, 1.0, kick_power(pending_action.duration())))
+		_: $HUD/PowerBar.hide()
+
+func finish_reception() -> void:
+	if pending_action.kind == ReceivingAction.Kind.NONE:
+		rearm()
+		return
+	# Detach the one instruction before rearm clears the incoming pass.
+	var action := pending_action
+	pending_action = ReceivingAction.new()
+	rearm()
+	match action.kind:
+		ReceivingAction.Kind.PASS:
+			begin_pass(action.choice, action.device, action.started_usec)
+			if action.released_duration >= 0.0: release_pass(action.released_duration)
+		ReceivingAction.Kind.KICK:
+			if not begin_kick(action.device, action.choice, action.started_usec): return
+			if action.released_duration >= 0.0:
+				update_kick_aim(action.released_duration, action.kick_steering)
+				release_kick(action.released_duration)
+			else:
+				sample_kick()
+		ReceivingAction.Kind.SKILL:
+			stick_move = StickMove.READY
+			update_skill(0.0, action.gesture)
+			if stick_move == StickMove.FEND: queued_fend_left = Runner.FEND_PLANT_TIME
+
 func advance_ball_action(dt: float, movement: Vector3) -> void:
 	phase_time += dt
 	if incoming_receiver and phase == Phase.FLIGHT and (ball.landed or phase_time > incoming_deadline):
 		clear_incoming_pass()
-	if queued_side != 0:
-		var charge := pending_pass.charge()
-		show_power(charge / MAX_HOLD)
+	if pending_action.kind != ReceivingAction.Kind.NONE:
+		update_preload_meter()
 	if phase == Phase.RECALL:
 		if possession.advance_recall(player, dt, movement): rearm()
 		return
@@ -1750,15 +1816,8 @@ func advance_ball_action(dt: float, movement: Vector3) -> void:
 		if not resolve_high_catch(dt): try_receive(dt)
 		return
 	if phase == Phase.SECURE:
-		if possession.advance_secure(player, dt, movement, queued_side != 0):
-			var side := queued_side
-			var device := pending_pass.device
-			var started_at := queued_start_usec
-			var locked_charge := queued_duration
-			rearm()
-			if side != 0:
-				begin_pass(side, device, started_at)
-				if locked_charge >= 0.0: release_pass(locked_charge)
+		if possession.advance_secure(player, dt, movement, pending_action.kind != ReceivingAction.Kind.NONE):
+			finish_reception()
 		return
 	if phase in [Phase.KICK_CHARGE, Phase.KICK_DROP_BALL, Phase.KICK_CHASE, Phase.KICK_SET, Phase.DROP_BOUNCE]:
 		update_kick(dt, movement)
@@ -2109,6 +2168,9 @@ func play_y(pressed: bool, device: int) -> void:
 	if not pressed and device == loose_y_device:
 		loose_y_device = -2
 		return
+	if receiving_input():
+		kick_input(pressed, device, Runner.Kick.GRUBBER)
+		return
 	if pressed and phase in [Phase.FLIGHT, Phase.KICK_CHASE, Phase.TRY_LOOSE]:
 		if loose_y_device != -2 or player.leap_time >= 0.0:
 			return
@@ -2123,63 +2185,79 @@ func play_y(pressed: bool, device: int) -> void:
 	kick_input(pressed, device, Runner.Kick.GRUBBER)
 
 func kick_input(pressed: bool, device: int, kind := Runner.Kick.CHIP) -> void:
-	if pressed and phase == Phase.CARRY:
-		if player.leap_time >= 0.0:
-			return
-		if kind == Runner.Kick.DROP_GOAL and absf(player.position.z) >= Pitch.HALF_LENGTH:
-			return
-		phase = Phase.KICK_CHARGE
-		kick_kind = kind
-		kick_entry_yaw = player.rotation.y
-		kick_entry_velocity = velocity.slide(Vector3.UP)
-		kick_aim_yaw = kick_entry_yaw
-		charge_device = device
-		charge_started_usec = Time.get_ticks_usec()
-		power = 0.0
-		show_power(0.05)
-		if kind == Runner.Kick.DROP_GOAL:
-			$HUD/Result.text = ""
-			sweep_cycles = 0.0
-			sweep_sample_age = 0.0
+	if receiving_input():
+		var starting_drop := pressed and kind == Runner.Kick.DROP_GOAL and (pending_action.kind != ReceivingAction.Kind.KICK or pending_action.choice != kind)
+		if starting_drop: reset_drop_meter()
+		pending_action.button(ReceivingAction.Kind.KICK, kind, pressed, device, move_input())
+		update_preload_meter()
+	elif pressed and phase == Phase.CARRY:
+		if begin_kick(device, kind):
+			if kind == Runner.Kick.DROP_GOAL: reset_drop_meter()
 			sample_kick()
 	elif not pressed and phase == Phase.KICK_CHARGE and device == charge_device and kind == kick_kind:
-		sample_kick()
-		stop_charge_rumble()
-		possession.enter(Phase.KICK_DROP_BALL)
-		kick_drop_from = player.to_local(ball.global_position)
-		if kind == Runner.Kick.DROP_GOAL:
-			var foot := player.to_global(Runner.kick_contact(kind)) + velocity * KICK_DROP
-			kick_plant_line = drop_goal_line(foot)
-			$HUD/Sweep.hide()
-			phase = Phase.KICK_SET
+		release_kick((Time.get_ticks_usec() - charge_started_usec) / 1_000_000.0)
 
-func sample_kick() -> void:
-	held_time = (Time.get_ticks_usec() - charge_started_usec) / 1_000_000.0
+func begin_kick(device: int, kind: int, started_at := -1) -> bool:
+	if player.leap_time >= 0.0 or (kind == Runner.Kick.DROP_GOAL and absf(player.position.z) >= Pitch.HALF_LENGTH):
+		return false
+	phase = Phase.KICK_CHARGE
+	kick_kind = kind
+	kick_entry_yaw = player.rotation.y
+	kick_entry_velocity = velocity.slide(Vector3.UP)
+	kick_aim_yaw = kick_entry_yaw
+	charge_device = device
+	charge_started_usec = started_at if started_at >= 0 else Time.get_ticks_usec()
+	power = 0.0
+	if kind == Runner.Kick.DROP_GOAL: $HUD/Result.text = ""
+	return true
+
+func release_kick(duration: float) -> void:
+	sample_kick(duration)
+	stop_charge_rumble()
+	possession.enter(Phase.KICK_DROP_BALL)
+	kick_drop_from = player.to_local(ball.global_position)
 	if kick_kind == Runner.Kick.DROP_GOAL:
-		var target := Vector3(0, 0, -Pitch.HALF_LENGTH) - player.position
-		var angle := (-player.global_basis.z).angle_to(target.slide(Vector3.UP))
-		var speed_load := smoothstep(0.4, DROP_GOAL_APPROACH_SPEED, velocity.length())
-		var angle_load := smoothstep(deg_to_rad(8.0), deg_to_rad(100.0), angle)
-		drop_difficulty = 1.0 - (1.0 - 0.70 * speed_load) * (1.0 - 0.90 * angle_load)
-		var elapsed := maxf(0.0, held_time - sweep_sample_age)
-		sweep_cycles = fposmod(sweep_cycles + elapsed / drop_sweep_period(), 1.0)
-		sweep_sample_age = held_time
-		sweep = -cos(TAU * sweep_cycles)
-		var meter := $HUD/Sweep as Control
-		meter.show()
-		var origin := player.to_global(Runner.kick_contact(kick_kind)) + velocity * KICK_DROP
-		var posts := Vector3(0.0, 0.0, -Pitch.HALF_LENGTH) - origin.slide(Vector3.UP)
-		var band := meter.get_node("Window") as ColorRect
-		var left := posts.signed_angle_to(posts + Vector3.LEFT * 2.8, Vector3.UP)
-		var right := posts.signed_angle_to(posts + Vector3.RIGHT * 2.8, Vector3.UP)
-		band.anchor_left = clampf(0.5 - 0.5 * left / drop_sweep_angle(), 0.0, 1.0)
-		band.anchor_right = clampf(0.5 - 0.5 * right / drop_sweep_angle(), 0.0, 1.0)
-		meter.get_node("Cursor").position.x = (meter.size.x - 4.0) * (0.5 + 0.5 * sweep)
-		$HUD/PowerBar.hide()
-		return
-	# Give quick taps the same chaseable chip even between physics ticks.
-	power = clampf(inverse_lerp(0.14, KICK_HOLD, held_time), 0.0, 1.0)
-	show_power(lerpf(0.05, 1.0, power))
+		var foot := player.to_global(Runner.kick_contact(kick_kind)) + velocity * KICK_DROP
+		kick_plant_line = drop_goal_line(foot)
+		$HUD/Sweep.hide()
+		phase = Phase.KICK_SET
+
+func kick_power(duration: float) -> float:
+	return clampf(inverse_lerp(0.14, KICK_HOLD, duration), 0.0, 1.0)
+
+func sample_kick(duration := -1.0) -> void:
+	held_time = duration if duration >= 0.0 else (Time.get_ticks_usec() - charge_started_usec) / 1_000_000.0
+	if kick_kind == Runner.Kick.DROP_GOAL:
+		sample_drop_goal(player, velocity, held_time)
+	else:
+		power = kick_power(held_time)
+		show_power(lerpf(0.05, 1.0, power))
+
+func reset_drop_meter() -> void:
+	sweep_cycles = 0.0
+	sweep_sample_age = 0.0
+
+func sample_drop_goal(kicker: Runner, motion: Vector3, duration: float) -> void:
+	var target := Vector3(0, 0, -Pitch.HALF_LENGTH) - kicker.position
+	var angle := (-kicker.global_basis.z).angle_to(target.slide(Vector3.UP))
+	var speed_load := smoothstep(0.4, DROP_GOAL_APPROACH_SPEED, motion.length())
+	var angle_load := smoothstep(deg_to_rad(8.0), deg_to_rad(100.0), angle)
+	drop_difficulty = 1.0 - (1.0 - 0.70 * speed_load) * (1.0 - 0.90 * angle_load)
+	var elapsed := maxf(0.0, duration - sweep_sample_age)
+	sweep_cycles = fposmod(sweep_cycles + elapsed / drop_sweep_period(), 1.0)
+	sweep_sample_age = duration
+	sweep = -cos(TAU * sweep_cycles)
+	var meter := $HUD/Sweep as Control
+	meter.show()
+	var origin := kicker.to_global(Runner.kick_contact(Runner.Kick.DROP_GOAL)) + motion * KICK_DROP
+	var posts := Vector3(0.0, 0.0, -Pitch.HALF_LENGTH) - origin.slide(Vector3.UP)
+	var band := meter.get_node("Window") as ColorRect
+	var left := posts.signed_angle_to(posts + Vector3.LEFT * 2.8, Vector3.UP)
+	var right := posts.signed_angle_to(posts + Vector3.RIGHT * 2.8, Vector3.UP)
+	band.anchor_left = clampf(0.5 - 0.5 * left / drop_sweep_angle(), 0.0, 1.0)
+	band.anchor_right = clampf(0.5 - 0.5 * right / drop_sweep_angle(), 0.0, 1.0)
+	meter.get_node("Cursor").position.x = (meter.size.x - 4.0) * (0.5 + 0.5 * sweep)
+	$HUD/PowerBar.hide()
 
 func drop_sweep_period() -> float:
 	return lerpf(SET_SWEEP_PERIOD, RUSHED_SWEEP_PERIOD, drop_difficulty)
@@ -2617,7 +2695,9 @@ func change_control() -> void:
 	down_line.clear()
 	var receiver := support.runner
 	var incoming_motion := support.motion
+	var stick_was_neutral := receiving_input() and stick_move == StickMove.READY
 	clear_carrier_controls()
+	if stick_was_neutral: stick_move = StickMove.READY
 	var receiving_channel := support.lane_x
 	support.offer_return(player, receiver, velocity)
 	if course.use_channels or tutorial.chapter == tutorial.PASSING:
@@ -2685,6 +2765,7 @@ func launch() -> void:
 	launch_velocity = delivery.velocity
 	support = delivery.preferred
 	incoming_receiver = support.runner if support else null
+	incoming_targeted = delivery.targeted
 	incoming_deadline = delivery.arrival_deadline
 	ball.release(launch_velocity, pass_side * lerpf(3.0, 21.0, power))
 	landing_marker.track(ball, GRAVITY)

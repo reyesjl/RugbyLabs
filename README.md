@@ -21,12 +21,12 @@ I called it **RugbyLabs** because it’s a place to try things on a training pit
 ## Run it
 
 - **Browser.** Open the training ground and play immediately. [Play RugbyLabs](https://reyesjl.github.io/RugbyLabs/)
-- **Windows PC (64-bit).** Download the Windows ZIP, extract the whole folder, then double-click **RugbyLabs.exe**. Keep `RugbyLabs.pck` beside it. The download includes the Godot runtime. [Download RugbyLabs for Windows](https://github.com/reyesjl/RugbyLabs/releases/download/training-demo-2026-12-03/RugbyLabs-Windows-x64.zip)
-- **From source.** Clone the repository, open `project.godot` in **Godot 4.7.2**, and press **F5**. To host the browser build yourself, extract its ZIP, run `python -m http.server 8000` in that folder, and open `http://localhost:8000`. [Download the browser build](https://github.com/reyesjl/RugbyLabs/releases/download/training-demo-2026-12-03/RugbyLabs-training-demo.zip)
+- **Windows PC (64-bit).** Download the Windows ZIP, extract the whole folder, then double-click **RugbyLabs.exe**. Keep `RugbyLabs.pck` beside it. The download includes the Godot runtime. [Download RugbyLabs for Windows](https://github.com/reyesjl/RugbyLabs/releases/latest/download/RugbyLabs-Windows-x64.zip)
+- **From source.** Clone the repository, open `project.godot` in **Godot 4.7.2**, and press **F5**. To host the browser build yourself, extract its ZIP, run `python -m http.server 8000` in that folder, and open `http://localhost:8000`. [Download the browser build](https://github.com/reyesjl/RugbyLabs/releases/latest/download/RugbyLabs-training-demo.zip)
 
 For your first run, choose **Game Modes → Practice → Freeplay** and walk up to Coach Tama for a drill. **Game Modes → Tutorial** opens the guided lessons. Play Now is marked *Coming soon* while sevens is being redesigned.
 
-Want your own soundtrack? On desktop, choose **Settings → Music folder**. In the browser, drop MP3 files or a folder of MP3s onto the title screen. They stay on your device for that session.
+The menu starts each session with a shuffled 13-song soundtrack featuring the 12 tracks from the *Rugby 08* jukebox plus Relient K’s “College Kids.” To play your own music for a session, choose **Settings → Music folder** on desktop or drop MP3s onto the browser title screen. The bundled mix returns on the next launch.
 
 ## What happens on the pitch
 

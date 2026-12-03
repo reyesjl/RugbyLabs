@@ -14,6 +14,7 @@ const PASS_ARRIVAL_GRACE := 0.15
 class Delivery extends RefCounted:
 	var velocity: Vector3
 	var preferred: SupportRun
+	var targeted := false
 	var arrival_deadline: float
 
 static func has_skip_option(passer: Runner, player: Runner, supports: Array[SupportRun], side: int) -> bool:
@@ -94,5 +95,6 @@ static func plan(player: Runner, velocity: Vector3, origin: Vector3, supports: A
 	var delivery := Delivery.new()
 	delivery.velocity = pass_velocity
 	delivery.preferred = preferred
+	delivery.targeted = receiver != null
 	delivery.arrival_deadline = to_hands + PASS_ARRIVAL_GRACE
 	return delivery

@@ -1,13 +1,11 @@
 extends PanelContainer
 
 const Prompts = preload("res://ui/menus/menu_prompts.gd")
-const LOCAL_DEFAULTS := {
-	"res://assets/menu/college_kids.mp3": "College Kids  ·  Relient K  ·  2003",
-	"res://assets/menu/the_spaces_between.mp3": "The Spaces Between  ·  Expatriate  ·  2007",
-}
+const PLAYLIST := "res://assets/audio/soundtrack/playlist.cfg"
 const MUSIC_SETTINGS := "user://menu_music.cfg"
 var tracks: Array[String] = []
 var folder := ""
+var track_titles: Dictionary[String, String] = {}
 
 @onready var player: AudioStreamPlayer = $"../MenuMusic"
 @onready var window: Control = $Rows/Window
@@ -34,14 +32,21 @@ func _ready() -> void:
 	var config := ConfigFile.new()
 	if not OS.has_feature("web") and config.load(MUSIC_SETTINGS) == OK:
 		folder = config.get_value("music", "folder", "")
-	if not folder.is_empty():
-		tracks = folder_tracks(folder)
-	if tracks.is_empty():
-		for path: String in LOCAL_DEFAULTS:
-			if ResourceLoader.exists(path): tracks.append(path)
+	# Remember the last picker location, but start every launch with the game mix.
+	load_default_tracks()
 	if OS.has_feature("web"):
 		get_window().files_dropped.connect(import_web_drop)
 	restart_playlist()
+
+func load_default_tracks(manifest := PLAYLIST) -> void:
+	var playlist := ConfigFile.new()
+	track_titles.clear()
+	if playlist.load(manifest) == OK and playlist.has_section("tracks"):
+		for filename in playlist.get_section_keys("tracks"):
+			var path := manifest.get_base_dir().path_join(filename)
+			if ResourceLoader.exists(path, "AudioStreamMP3"):
+				track_titles[path] = playlist.get_value("tracks", filename)
+	tracks.assign(track_titles.keys())
 
 func folder_tracks(directory: String) -> Array[String]:
 	var found: Array[String] = []
@@ -155,7 +160,7 @@ func change_track(direction: int) -> void:
 		play_order.clear()
 		restart_playlist.call_deferred()
 		return
-	title.text = LOCAL_DEFAULTS.get(path, path.get_file().get_basename())
+	title.text = track_titles.get(path, path.get_file().get_basename())
 	repeat_title.text = title.text
 	window.tooltip_text = title.text
 	player.stream = stream

@@ -21,3 +21,11 @@ The README should give a rights holder a working contact route. Ask for the affe
 The full development checkout tracks the exact public paths in `tools/public-files.txt`. Review additions for provenance before listing them. Export the Web Beta preset, then run the editor binary with `--headless --main-pack /absolute/path/to/index.pck --script /absolute/path/to/tools/pack_training_assets.gd -- /absolute/path/to/training.pck`. From the development checkout, run `python3 tools/export_public_source.py /path/to/new-staging-directory --asset-pack /absolute/path/to/training.pck`. The public entry mounts the demo resources before it loads the title. Packaging gameplay assets separately keeps the gameplay scripts editable.
 
 Compare the staged files with a clone of the public repository. Apply the reviewed changes there, including intentional removals. Import and launch that checkout in Godot, then push its own branch. The full development branch contains historical media, so it stays local. The two repositories have separate root commits.
+
+## Default menu playlist
+
+Put the MP3s selected for the release in `assets/audio/soundtrack/`. In `playlist.cfg`, add each filename under `[tracks]` with its menu display credit. Keep any required credits in `assets/audio/CREDITS.md`. Godot imports the recordings and both release presets include the playlist. The menu shuffles it on startup. A selected MP3 folder or browser drop overrides the music for the current session. Every launch starts with the bundled playlist.
+
+## Where updates appear
+
+A local edit takes effect on the next Godot run. The public source, browser game and Windows download are updated separately. To ship gameplay or music, export Web Beta and Windows Desktop, update the public checkout, push the browser export to `gh-pages` and upload the ZIPs to the GitHub release. GitHub Pages serves that branch automatically. A README-only change needs just a source update.

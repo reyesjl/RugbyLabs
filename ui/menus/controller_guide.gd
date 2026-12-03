@@ -17,7 +17,7 @@ const SECTIONS := {
 		["Pop pass", "Tap and release LT / RT", "Tap and release Q / E"],
 		["Pass to the next teammate", "Release LT / RT at mid charge", "Release Q / E at mid charge"],
 		["Skip a teammate", "Fully charge LT / RT, then release", "Fully charge Q / E, then release"],
-		["Queue the next pass", "Hold LT / RT during the incoming pass", "Hold Q / E during the incoming pass"],
+		["Queue one action on receipt", "Use a pass, kick or right-stick move during an incoming pass", "Use a pass, kick or I/J/K/L move during an incoming pass"],
 		["Pass immediately on the catch", "Release the trigger before the catch", "Release the pass key before the catch"],
 		["Keep charging through the catch", "Hold the trigger until ready to pass", "Hold the pass key until ready to pass"],
 		["Cancel a charged pass", "Press the opposite trigger", "Press the opposite pass key"],

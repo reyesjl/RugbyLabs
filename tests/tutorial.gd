@@ -342,10 +342,10 @@ func replay() -> void:
 	var menu: Control = game.menu
 	var lesson := game.tutorial
 	check(menu.visible and menu.get_node("%Play").disabled and menu.get_node("%Modes").has_focus(), "Home should focus Game Modes while Play Now is disabled")
-	if menu.get_node("Soundtrack").tracks.is_empty():
-		var test_music = menu.get_node("Soundtrack")
-		test_music.tracks.assign(["res://assets/audio/coach/duel_briefing.mp3", "res://assets/audio/coach/idle_tea.mp3"])
-		test_music.restart_playlist()
+	# Exercise a two-song shuffle cycle regardless of the current release playlist.
+	var test_music = menu.get_node("Soundtrack")
+	test_music.tracks.assign(["res://assets/audio/coach/duel_briefing.mp3", "res://assets/audio/coach/idle_tea.mp3"])
+	test_music.restart_playlist()
 	check(menu.get_node("%Quit").is_visible_in_tree() and menu.get_node("MenuMusic").playing, "Missing exit or soundtrack")
 	var navigation: AudioStreamPlayer = menu.get_node("NavigationTone")
 	check(not navigation.playing, "The default highlight played a navigation tone on startup")

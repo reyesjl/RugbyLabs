@@ -118,9 +118,9 @@ func reach_for_ball(player: Runner, local: Vector3, dt: float) -> bool:
 		touch = player.receive_with_hands(player.to_global(target), ball.global_basis, weight, not grounded)
 	return touch and gap <= 0.025
 
-func advance_secure(player: Runner, dt: float, movement: Vector3, queued_pass: bool) -> bool:
+func advance_secure(player: Runner, dt: float, movement: Vector3, queued_action: bool) -> bool:
 	var duration := 0.36 if scoop_side != 0 else SECURE_TIME
-	if queued_pass: duration = QUICK_CATCH_TIME
+	if queued_action: duration = QUICK_CATCH_TIME
 	var remaining := 1.0 - minf(elapsed / duration, 1.0)
 	var tuck := 1.0 - remaining * remaining
 	var transfer := smoothstep(0.44, 1.0, tuck) if scoop_side != 0 else tuck

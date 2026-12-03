@@ -2,6 +2,8 @@
 
 A short squeeze reaches the adjacent receiver from 160 ms. A hold of 400 ms can skip one eligible teammate. These thresholds also apply to a preloaded pass. Releasing LT or RT commits the throw. Holding past full charge lets the runner choose the moment the ball leaves.
 
+During an incoming teammate pass, the receiver can prepare one pass, kick or skill. A different kick, skill or pass replaces the pending action. Pressing the opposite pass trigger still cancels a queued pass. Release a kick early to lock its charge (or the drop-goal cursor), or keep holding through the catch. A sidestep, bump or fend starts when the receiver secures the ball. A dropped pass or interception clears the instruction. On a targeted incoming pass, A prepares a punt and Y prepares a grubber. On a loose ball those buttons still dive and jump or toe the ball.
+
 | Trigger hold | Solo pass |
 | --- | --- |
 | Under 90 ms | Pip |
