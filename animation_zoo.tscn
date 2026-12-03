@@ -1,0 +1,52 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://animation_zoo.gd" id="1"]
+[ext_resource type="Theme" path="res://training_ui.tres" id="2"]
+
+[node name="AnimationZoo" type="ColorRect"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.037, 0.05, 0.047, 1)
+theme = ExtResource("2")
+script = ExtResource("1")
+
+[node name="Layout" type="VBoxContainer" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = 16.0
+offset_right = -24.0
+offset_bottom = -16.0
+theme_override_constants/separation = 10
+
+[node name="Header" type="HBoxContainer" parent="Layout"]
+[node name="Title" type="Label" parent="Layout/Header"]
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 34
+text = "The Zoo"
+[node name="Section" type="OptionButton" parent="Layout/Header"]
+unique_name_in_owner = true
+tooltip_text = "Animation section"
+
+[node name="Grid" type="GridContainer" parent="Layout"]
+unique_name_in_owner = true
+size_flags_vertical = 3
+columns = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="Footer" type="HBoxContainer" parent="Layout"]
+theme_override_constants/separation = 12
+[node name="Back" type="Button" parent="Layout/Footer"]
+unique_name_in_owner = true
+text = "Main menu"
+[node name="Page" type="Label" parent="Layout/Footer"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+horizontal_alignment = 1
+[node name="Previous" type="Button" parent="Layout/Footer"]
+unique_name_in_owner = true
+text = "Previous"
+[node name="Next" type="Button" parent="Layout/Footer"]
+unique_name_in_owner = true
+text = "Next"

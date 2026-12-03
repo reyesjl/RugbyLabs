@@ -1,0 +1,225 @@
+[gd_resource type="Theme" format=3]
+
+[sub_resource type="SystemFont" id="TitleFont"]
+font_names = PackedStringArray("Impact", "Archivo Black", "DejaVu Sans Condensed")
+font_weight = 900
+
+[sub_resource type="SystemFont" id="Body"]
+font_names = PackedStringArray("Inter", "Segoe UI", "DejaVu Sans")
+
+[sub_resource type="SystemFont" id="MenuSemibold"]
+font_names = PackedStringArray("Inter", "Segoe UI", "DejaVu Sans")
+font_weight = 600
+
+[sub_resource type="SystemFont" id="OptionFont"]
+font_names = PackedStringArray("Bahnschrift", "Barlow Semi Condensed", "DejaVu Sans")
+font_weight = 650
+font_stretch = 100
+
+[sub_resource type="SystemFont" id="Display"]
+font_names = PackedStringArray("Inter", "Segoe UI", "DejaVu Sans")
+font_weight = 750
+
+[sub_resource type="StyleBoxFlat" id="DarkPanel"]
+bg_color = Color(0.025, 0.025, 0.025, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_left = 14
+corner_radius_bottom_right = 14
+content_margin_left = 28.0
+content_margin_top = 26.0
+content_margin_right = 28.0
+content_margin_bottom = 26.0
+shadow_color = Color(0, 0, 0, 0.32)
+shadow_size = 8
+shadow_offset = Vector2(0, 4)
+
+[sub_resource type="StyleBoxFlat" id="Idle"]
+bg_color = Color(0.115, 0.115, 0.115, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_left = 7
+corner_radius_bottom_right = 7
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="Hover"]
+bg_color = Color(0.17, 0.17, 0.17, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_left = 7
+corner_radius_bottom_right = 7
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="Active"]
+bg_color = Color(0.28, 0.28, 0.28, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_left = 7
+corner_radius_bottom_right = 7
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="Quiet"]
+bg_color = Color(1.0000, 1.0000, 1.0000, 0.0000)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_left = 7
+corner_radius_bottom_right = 7
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxEmpty" id="Empty"]
+
+[sub_resource type="StyleBoxFlat" id="Underline"]
+draw_center = false
+border_width_bottom = 2
+border_color = Color(1, 0.863, 0.278, 1)
+
+[sub_resource type="StyleBoxFlat" id="Track"]
+bg_color = Color(0.3, 0.3, 0.3, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_left = 3
+corner_radius_bottom_right = 3
+content_margin_left = 2.0
+content_margin_top = 3.0
+content_margin_right = 2.0
+content_margin_bottom = 3.0
+
+[sub_resource type="StyleBoxFlat" id="Fill"]
+bg_color = Color(0.88, 0.88, 0.88, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_left = 3
+corner_radius_bottom_right = 3
+content_margin_left = 2.0
+content_margin_top = 3.0
+content_margin_right = 2.0
+content_margin_bottom = 3.0
+
+[sub_resource type="StyleBoxFlat" id="CameraFocus"]
+content_margin_left = 12
+content_margin_right = 12
+draw_center = false
+border_width_left = 2
+border_width_right = 2
+border_width_top = 2
+border_width_bottom = 2
+border_color = Color(1, 0.863, 0.278, 1)
+
+[sub_resource type="StyleBoxFlat" id="CameraChoice"]
+bg_color = Color(0.23, 0.23, 0.23, 1)
+content_margin_left = 12
+content_margin_right = 12
+
+[sub_resource type="StyleBoxEmpty" id="CameraIdle"]
+content_margin_left = 12
+content_margin_right = 12
+
+[sub_resource type="StyleBoxFlat" id="CameraPanel"]
+bg_color = Color(0, 0, 0, 0.78)
+content_margin_left = 26
+content_margin_top = 16
+content_margin_right = 26
+content_margin_bottom = 16
+
+[sub_resource type="StyleBoxFlat" id="SliderFocus"]
+bg_color = Color(1, 0.863, 0.278, 1)
+content_margin_top = 3
+content_margin_bottom = 3
+
+[sub_resource type="Gradient" id="ThumbColors"]
+colors = PackedColorArray(1,1,1,1, 1,1,1,1)
+
+[sub_resource type="GradientTexture2D" id="Thumb"]
+gradient = SubResource("ThumbColors")
+width = 8
+height = 16
+
+[sub_resource type="Gradient" id="FocusedThumbColors"]
+colors = PackedColorArray(1,0.863,0.278,1, 1,0.863,0.278,1)
+
+[sub_resource type="GradientTexture2D" id="FocusedThumb"]
+gradient = SubResource("FocusedThumbColors")
+width = 8
+height = 16
+
+[resource]
+default_font = SubResource("Body")
+default_font_size = 18
+PanelContainer/styles/panel = SubResource("DarkPanel")
+Label/colors/font_color = Color(1, 1, 1, 1)
+FieldHeading/base_type = &"Label"
+FieldHeading/fonts/font = SubResource("TitleFont")
+FieldHeading/font_sizes/font_size = 40
+SessionMenu/base_type = &"PanelContainer"
+SessionMenu/styles/panel = SubResource("Empty")
+CameraAction/base_type = &"DialogAction"
+CameraAction/styles/normal = SubResource("CameraIdle")
+CameraAction/styles/hover = SubResource("CameraFocus")
+CameraAction/styles/focus = SubResource("CameraFocus")
+CameraAction/styles/pressed = SubResource("CameraChoice")
+CameraAction/styles/hover_pressed = SubResource("CameraChoice")
+CameraAction/colors/font_pressed_color = Color(1, 1, 1, 1)
+CameraPanel/base_type = &"PanelContainer"
+CameraPanel/styles/panel = SubResource("CameraPanel")
+Headline/base_type = &"Label"
+Headline/fonts/font = SubResource("Display")
+Headline/font_sizes/font_size = 36
+Secondary/base_type = &"Label"
+Secondary/colors/font_color = Color(0.82, 0.82, 0.82, 1)
+ActionFooter/base_type = &"MarginContainer"
+ActionFooter/constants/margin_top = 18
+MenuOption/base_type = &"Button"
+MenuOption/fonts/font = SubResource("OptionFont")
+MenuOption/font_sizes/font_size = 30
+MenuOption/constants/outline_size = 3
+MenuOption/colors/font_outline_color = Color(0, 0, 0, 0.42)
+MenuOption/styles/normal = SubResource("Empty")
+MenuOption/styles/disabled = SubResource("Empty")
+MenuOption/styles/hover = SubResource("Underline")
+MenuOption/styles/pressed = SubResource("Underline")
+MenuOption/styles/hover_pressed = SubResource("Underline")
+MenuOption/colors/font_disabled_color = Color(0.608, 0.643, 0.651, 1)
+DialogAction/base_type = &"MenuOption"
+DialogAction/font_sizes/font_size = 18
+DialogAction/constants/icon_max_width = 28
+DialogAction/constants/h_separation = 6
+MusicControl/base_type = &"Button"
+MusicControl/constants/icon_max_width = 26
+MusicControl/fonts/font = SubResource("MenuSemibold")
+MusicControl/font_sizes/font_size = 15
+MusicControl/colors/font_color = Color(0.85, 0.87, 0.88, 1)
+MusicControl/colors/font_hover_color = Color(1, 0.86, 0.28, 1)
+MusicControl/colors/font_pressed_color = Color(1, 0.86, 0.28, 1)
+MusicControl/colors/font_hover_pressed_color = Color(1, 0.86, 0.28, 1)
+MusicControl/styles/hover = SubResource("Quiet")
+MusicControl/styles/pressed = SubResource("Quiet")
+MusicControl/styles/hover_pressed = SubResource("Quiet")
+Button/fonts/font = SubResource("MenuSemibold")
+Button/styles/normal = SubResource("Idle")
+Button/styles/hover = SubResource("Hover")
+Button/styles/pressed = SubResource("Active")
+Button/styles/hover_pressed = SubResource("Active")
+Button/styles/focus = SubResource("Underline")
+Button/colors/font_color = Color(1, 1, 1, 1)
+Button/colors/font_focus_color = Color(1, 0.863, 0.278, 1)
+Button/colors/font_hover_color = Color(1, 0.863, 0.278, 1)
+Button/colors/font_pressed_color = Color(1, 1, 1, 1)
+Button/colors/font_hover_pressed_color = Color(1, 0.863, 0.278, 1)
+MenuOption/colors/font_pressed_color = Color(1, 0.863, 0.278, 1)
+HSlider/styles/slider = SubResource("Track")
+HSlider/styles/grabber_area = SubResource("Fill")
+HSlider/styles/grabber_area_highlight = SubResource("SliderFocus")
+HSlider/icons/grabber = SubResource("Thumb")
+HSlider/icons/grabber_highlight = SubResource("FocusedThumb")
