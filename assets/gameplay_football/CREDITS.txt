@@ -1,0 +1,20 @@
+Gameplay Football by Bastiaan Konings Schuiling
+https://github.com/BazkieBumpercar/GameplayFootball
+
+Adapted from Andrew Rowlinson's soccerviewer conversion of Google Research Football assets.
+https://github.com/andrewRowlinson/soccerviewer/blob/9758421cbca91d50c5c7e31a0b460e060e88854b/match/assets/clips.glb
+https://github.com/andrewRowlinson/soccerviewer/blob/9758421cbca91d50c5c7e31a0b460e060e88854b/THIRD_PARTY_NOTICES.md
+Original assets: Unlicense. glTF conversion: MIT. Both notices accompany these clips.
+
+sprint.tres     templates/sprintD000
+turn_left.tres  movement/sprint/newangles/D000_to_D045_045_left_decel_decel
+brake.tres      movement/sprint/000_decel_decel_decel_todo
+
+RugbyLabs sampled the source joint transformations into Godot tracks in metres.
+The source rig ends at the elbows and ankles. Wrist and toe directions follow
+those bones. The preview alternates sprint steps and mirrors left turns for right cuts.
+The cut and brake paths use smooth horizontal interpolation through the
+original root-translation keys at the authored times.
+
+athlete_sprint.tres is the phase-aligned, in-place two-step cycle baked onto
+the RugbyLabs athlete by tools/bake_football_run.gd from sprint.tres.

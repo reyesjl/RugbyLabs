@@ -124,7 +124,7 @@ func display(next: Page, title := "") -> void:
 
 func home(focus: Button = null) -> void:
 	display(Page.HOME, "Paused" if started else "")
-	%Play.visible = not started
+	%Play.get_parent().visible = not started
 	%Modes.visible = not started
 	%Settings.visible = not started
 	%ExitMode.get_parent().visible = started
@@ -136,13 +136,16 @@ func home(focus: Button = null) -> void:
 	else: %Modes.grab_focus()
 
 func open_settings() -> void:
-	display(Page.SETTINGS, "Player model")
+	display(Page.SETTINGS, "Settings")
 	var selected := appearance.selected()
 	for choice: String in appearance.MODELS:
 		var button := option(choice.capitalize(), choose_appearance.bind(choice))
 		if choice == selected:
 			button.text += "  (SELECTED)"
 			button.grab_focus()
+
+	if not OS.has_feature("web"):
+		option("Music folder…", $Soundtrack.choose_folder)
 
 func choose_appearance(choice: String) -> void:
 	if choice == appearance.selected(): return

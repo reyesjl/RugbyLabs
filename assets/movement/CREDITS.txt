@@ -1,0 +1,14 @@
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.
+Source and terms: https://mocap.cs.cmu.edu/
+Trial index: https://mocap.cs.cmu.edu/search.php?subjectnumber=16
+
+run.tres         16_55  run
+veer_right.tres  16_49  run, veer right
+turn_right.tres  16_53  run, 90-degree right turn (catalogue description)
+
+All three use a continuous recording from subject 16. RugbyLabs sampled
+the 120 Hz marker positions at 60 Hz, retained the final sample, and
+expressed the joints relative to the pelvis. The hips keep their recorded
+horizontal travel. Positions are scaled uniformly by 1.055 for our athlete.
+The preview labels the mirrored turn separately from the original take.

@@ -15,7 +15,7 @@ const SEVENS := -9
 const FREEPLAY := -7
 
 static func zoo_enabled() -> bool:
-	return ProjectSettings.get_setting("rugbylabs/development/show_animation_zoo", false)
+	return OS.has_feature("editor") and ProjectSettings.get_setting("rugbylabs/development/show_animation_zoo", false) and ResourceLoader.exists("res://animation_zoo.tscn")
 
 static func playable(id: int) -> bool:
 	return (id == ZOO and zoo_enabled()) or id == FREEPLAY or id == SEVENS or (id >= 0 and id < NAMES.size())

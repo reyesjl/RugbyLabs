@@ -132,11 +132,23 @@ autowrap_mode = 3
 unique_name_in_owner = true
 theme_override_constants/separation = 0
 
-[node name="Play" type="Button" parent="Front/Column/MenuPanel/Items/Choices"]
+[node name="PlayRow" type="HBoxContainer" parent="Front/Column/MenuPanel/Items/Choices"]
+theme_override_constants/separation = 12
+
+[node name="Play" type="Button" parent="Front/Column/MenuPanel/Items/Choices/PlayRow"]
 unique_name_in_owner = true
 text = "Play Now"
+accessibility_description = "Coming soon"
 disabled = true
 focus_mode = 0
+
+[node name="Availability" type="Label" parent="Front/Column/MenuPanel/Items/Choices/PlayRow"]
+text = "(Coming soon)"
+theme_override_colors/font_color = Color(1, 0.44, 0.4, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.025, 0.025, 0.9)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 18
+mouse_filter = 2
 
 [node name="Modes" type="Button" parent="Front/Column/MenuPanel/Items/Choices"]
 unique_name_in_owner = true

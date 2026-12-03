@@ -26,7 +26,7 @@ func settle() -> void:
 	check(not app.loading.visible, "Transition timed out")
 
 func replay() -> void:
-	app = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	app = load("res://game_flow.tscn").instantiate()
 	var fixture := "user://game-flow-model-%d.cfg" % OS.get_process_id()
 	app.get_node("FrontEnd/Menu").appearance.settings_path = fixture
 	root.add_child(app)
@@ -36,6 +36,8 @@ func replay() -> void:
 		check(app.session == null and not app.loading.visible, "Retired mode should not start a session")
 	check(app.session == null and not ResourceLoader.has_cached("res://drill.tscn") and not ResourceLoader.has_cached("res://assets/rugby08_player.glb") and not ResourceLoader.has_cached("res://assets/penaud_player.glb"), "Title loaded the pitch or players")
 	check(menu.get_node("%Play").disabled and menu.get_node("%Play").focus_mode == Control.FOCUS_NONE, "Play Now must be unavailable")
+	var soon: Label = menu.get_node("%Play").get_parent().get_node("Availability")
+	check(soon.is_visible_in_tree() and soon.text == "(Coming soon)", "Missing availability beside Play Now")
 	check(menu.get_node_or_null("%Zoo") == null, "Game Modes still exposes the development gallery")
 	choose("Settings")
 	check(menu.get_viewport().gui_get_focus_owner().text == "MALE  (SELECTED)", "Fresh install should select Male")
@@ -53,7 +55,14 @@ func replay() -> void:
 	check(not ResourceLoader.has_cached("res://assets/tutorial/breakdown_motion.tres"), "Previewing a lesson loaded its animations")
 	var music: AudioStreamPlayer = menu.get_node("MenuMusic")
 	var soundtrack = menu.get_node("Soundtrack")
-	music.seek(12.0)
+	if soundtrack.tracks.is_empty():
+		soundtrack.tracks.assign(["res://assets/audio/coach/duel_briefing.mp3"])
+		soundtrack.restart_playlist()
+		var test_track: AudioStreamMP3 = music.stream.duplicate()
+		test_track.loop = true
+		music.stream = test_track
+		music.play()
+	music.seek(1.0)
 	var playback_id := music.get_stream_playback().get_instance_id()
 	choose("Start Lesson")
 	check(not menu.visible and (app.loading.visible or app.session != null), "Mode selection did not begin loading")
@@ -66,7 +75,7 @@ func replay() -> void:
 		return
 	check(app.session.starting_player.athlete_scene.resource_path == reopened.scene_path(), "Tutorial did not use the selected winger")
 	check(app.session.tutorial.chapter == menu.Lessons.RUCK, "Wrong lesson loaded")
-	check(music.stream_paused and music.get_playback_position() >= 11.9, "Gameplay did not pause the song at its current position")
+	check(music.stream_paused and music.get_playback_position() >= 0.9, "Gameplay did not pause the song at its current position")
 	check(app.progress_bar.ratio == 1.0 and not app.loading.visible, "Completed load did not enter gameplay immediately")
 	var seen_photos: Array[int] = []
 	for iteration in 3:
@@ -77,7 +86,7 @@ func replay() -> void:
 		seen_photos.append(photo_id)
 		var old_session: WeakRef = weakref(app.session)
 		app.session.open_menu()
-		check(not menu.get_node("%Modes").is_visible_in_tree() and not menu.get_node("%Quit").is_visible_in_tree(), "Pause exposes the title menu")
+		check(not soon.is_visible_in_tree() and not menu.get_node("%Modes").is_visible_in_tree() and not menu.get_node("%Quit").is_visible_in_tree(), "Pause exposes the title menu")
 		await process_frame
 		var middle := root.get_visible_rect().get_center()
 		check(not menu.get_node("Wallpaper").is_visible_in_tree() and menu.get_node("%MenuPanel").get_global_rect().get_center().distance_to(middle) < 2.0, "Pause should center its actions on black")

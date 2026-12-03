@@ -1,0 +1,37 @@
+Rugby 08 Player (rugby08_player.glb)
+The player and defender body, head, gaits, sidestep, passes, tackles and kicks
+come from the local EA Sports Rugby 08 PC installation. Mesh export used
+FIFAM-Mods/otools. RugbyLabs preserved the body proportions, adapted gameplay
+contacts and supplied the red and blue training kits. See docs/rugby08-motion.md
+for gameplay sequences and motion member names.
+
+Antoine Dupont (ScrumHalf09.glb and scrum_half_player.glb)
+ScrumHalf09.glb is the supplied mesh and kit. The original file has 21 joints,
+12 materials and no animation clips. Its metadata does not identify an author.
+RugbyLabs fitted the model to the existing animated rig and weighted the ten
+finger meshes to the finger joints for carrying and passing.
+
+Reference carrier and animation rig (athlete.glb)
+
+Body, joint landmarks, skin weights, and adult male and muscle targets
+MakeHuman Community, CC0. Source revision a8bc2d54ff0ac92e78ff71431b1023eda42bf482.
+https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data
+
+Skin, head hair, eyes, and garment geometry
+MakeHuman Community system assets pack, CC0. Includes young_african_male,
+short01, low-poly eyes with the brown material, the shirt from male_casualsuit06,
+shorts adapted from female_casualsuit02, and shoes05 with added moulded studs.
+The MakeHuman asset headers credit Data Collection AB, Joel Palmius and Jonas Hauquier.
+https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+https://creativecommons.org/publicdomain/zero/1.0/
+
+RugbyLabs fitted the mesh and joint weights to the Quaternius skeleton, shaped
+the athlete and rugby kit, assigned the boot studs, and authored the kit colours.
+The skeleton and source animations retain their original notices. See
+LICENSE-BASE-CHARACTERS.txt, LICENSE-ANIMATIONS.txt, and CREDITS-CARRIER-RUN.txt.
+
+Try takeoff (try_takeoff.tres)
+Six leg rotation tracks adapted from the opening of Jump_Start in Quaternius’s
+Universal Animation Library, CC0. Tracks are stored relative to the source rest
+pose and applied to the carrier rig. RugbyLabs authored the airborne reach,
+head tracking, landing, slide and recovery.
