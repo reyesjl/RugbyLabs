@@ -1,12 +1,12 @@
 extends RefCounted
 
-const Guard = preload("res://gate_defender.gd")
-const Runner = preload("res://player.gd")
-const Support = preload("res://support_run.gd")
+const Guard = preload("res://gameplay/defense/gate_defender.gd")
+const Runner = preload("res://gameplay/characters/player.gd")
+const Support = preload("res://gameplay/attack/support_run.gd")
 const SWITCH_MARGIN := 0.85
 const STANDING_CLEARANCE := 0.78
 
-const Landing = preload("res://landing_marker.gd")
+const Landing = preload("res://gameplay/ball/landing_marker.gd")
 const KICK_READ_TIME := 0.14
 var kick_guard: Guard
 var kick_point := Vector3.ZERO

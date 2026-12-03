@@ -26,7 +26,7 @@ func settle() -> void:
 	check(not app.loading.visible, "Transition timed out")
 
 func replay() -> void:
-	app = load("res://game_flow.tscn").instantiate()
+	app = load("res://runtime/game_flow.tscn").instantiate()
 	var fixture := "user://game-flow-model-%d.cfg" % OS.get_process_id()
 	app.get_node("FrontEnd/Menu").appearance.settings_path = fixture
 	root.add_child(app)
@@ -34,7 +34,7 @@ func replay() -> void:
 	for retired_id in [-2, -3, -4, -5, -6, -8]:
 		app.start_mode(retired_id)
 		check(app.session == null and not app.loading.visible, "Retired mode should not start a session")
-	check(app.session == null and not ResourceLoader.has_cached("res://drill.tscn") and not ResourceLoader.has_cached("res://assets/rugby08_player.glb") and not ResourceLoader.has_cached("res://assets/penaud_player.glb"), "Title loaded the pitch or players")
+	check(app.session == null and not ResourceLoader.has_cached("res://gameplay/drill.tscn") and not ResourceLoader.has_cached("res://assets/rugby08_player.glb") and not ResourceLoader.has_cached("res://assets/penaud_player.glb"), "Title loaded the pitch or players")
 	check(menu.get_node("%Play").disabled and menu.get_node("%Play").focus_mode == Control.FOCUS_NONE, "Play Now must be unavailable")
 	var soon: Label = menu.get_node("%Play").get_parent().get_node("Availability")
 	check(soon.is_visible_in_tree() and soon.text == "(Coming soon)", "Missing availability beside Play Now")

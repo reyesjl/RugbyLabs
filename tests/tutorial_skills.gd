@@ -90,7 +90,7 @@ func check_sideline_chase() -> void:
 		check(lesson.retries_left == retries - 1 and lesson.tackle_round == lesson.TackleRound.SIDELINE, "Retry did not restore the sideline scenario")
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	game.menu.progress_file = "user://temporary-rugbylabs-skills-test.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.menu.progress_file))
 	root.add_child(game)

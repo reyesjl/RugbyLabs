@@ -2,8 +2,8 @@ extends SceneTree
 
 const GridFixture = preload("res://tests/grid_fixture.gd")
 
-const Drill = preload("res://drill.gd")
-const Kicks = preload("res://sevens_kicks.gd")
+const Drill = preload("res://gameplay/drill.gd")
+const Kicks = preload("res://gameplay/sevens/sevens_kicks.gd")
 const DT := 1.0 / 60.0
 var game: Drill
 var kicks := Kicks.new()
@@ -25,7 +25,7 @@ func result() -> StringName:
 	return &"timeout"
 
 func run() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	GridFixture.start(game, 0)
 	game.set_physics_process(false)

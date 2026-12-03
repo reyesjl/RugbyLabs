@@ -95,7 +95,7 @@ func channel_read() -> void:
 	check(game.course.defense.kick_guard == outside, "Wrong defender was sent to a kick in the outside channel")
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	GridFixture.start(game, 0)
 	game.set_physics_process(false)

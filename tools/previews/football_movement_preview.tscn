@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://tools/previews/movement_preview.tscn" id="1"]
+[ext_resource type="Script" path="res://tools/previews/football_movement_preview.gd" id="2"]
+
+[node name="FootballMovementPreview" instance=ExtResource("1")]
+script = ExtResource("2")
+
+[node name="Help" type="Label" parent="."]
+offset_left = 24
+offset_top = 56
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 17
+text = "Hold left stick up or W to sprint   ·   Release to brake   ·   Flick right stick or tap ← / → to cut"

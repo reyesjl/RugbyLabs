@@ -1,7 +1,7 @@
 extends SceneTree
 
 const Motion = preload("res://gameplay/characters/character_motion.gd")
-const Runner = preload("res://player.gd")
+const Runner = preload("res://gameplay/characters/player.gd")
 const PLAYER = preload("res://assets/rugby08_player.glb")
 const COACH = preload("res://assets/coach_tama.glb")
 const STEVE = preload("res://assets/coach_steve.glb")

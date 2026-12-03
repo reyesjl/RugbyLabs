@@ -1,7 +1,7 @@
 extends "res://tests/field_locomotion.gd"
 
 func replay() -> void:
-	var game := preload("res://drill.tscn").instantiate() as Drill
+	var game := preload("res://gameplay/drill.tscn").instantiate() as Drill
 	root.add_child(game)
 	game.select_mode(game.tutorial.FREEPLAY)
 	game.set_physics_process(false)

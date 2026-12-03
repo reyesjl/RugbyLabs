@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Drill = preload("res://drill.gd")
+const Drill = preload("res://gameplay/drill.gd")
 const PAD := 9
 var failed := false
 
@@ -45,7 +45,7 @@ func arrow(key: Key) -> void:
 		root.push_input(event, true)
 
 func run() -> void:
-	var game: Drill = preload("res://drill.tscn").instantiate()
+	var game: Drill = preload("res://gameplay/drill.tscn").instantiate()
 	var fixture := "user://camera-test-%d.cfg" % OS.get_process_id()
 	var legacy := ConfigFile.new()
 	legacy.set_value("camera", "preset", 3)
@@ -127,7 +127,7 @@ func run() -> void:
 	check(not c.editing and c.visible and c.get_node("%Tune").has_focus(), "Back from framing should return to Camera Settings")
 	press(JOY_BUTTON_B)
 	check(not c.visible and game.menu.get_node("%CameraButton").has_focus(), "Back didn't return to Pause")
-	var saved = preload("res://camera_settings.tscn").instantiate()
+	var saved = preload("res://ui/menus/camera_settings.tscn").instantiate()
 	saved.settings_path = fixture
 	root.add_child(saved)
 	check(saved.preset == c.CUSTOM and saved.base_view() == 1 and is_equal_approx(saved.zoom[c.CUSTOM], 1.8) and is_equal_approx(saved.camera_height(), 20.75), "Saved custom framing did not round-trip")

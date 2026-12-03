@@ -16,7 +16,7 @@ func y_button(pressed: bool) -> void:
 	game._unhandled_input(event)
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate() as Drill
+	game = preload("res://gameplay/drill.tscn").instantiate() as Drill
 	root.add_child(game)
 	game.enter_pitch()
 	game.pad = PAD

@@ -8,7 +8,7 @@ func check(condition: bool, message: String) -> void:
 		failed = true
 
 func replay() -> void:
-	var drill := preload("res://drill.tscn").instantiate() as Drill
+	var drill := preload("res://gameplay/drill.tscn").instantiate() as Drill
 	root.add_child(drill)
 	drill.enter_pitch()
 	drill.set_physics_process(false)

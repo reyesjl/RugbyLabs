@@ -1,8 +1,8 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://examples/kick_physics.gd" id="1"]
-[ext_resource type="Script" path="res://pitch.gd" id="2"]
-[ext_resource type="Script" path="res://rugby_ball.gd" id="3"]
+[ext_resource type="Script" path="res://gameplay/field/pitch.gd" id="2"]
+[ext_resource type="Script" path="res://gameplay/ball/rugby_ball.gd" id="3"]
 
 [node name="KickPhysics" type="Node3D"]
 script = ExtResource("1")

@@ -1,8 +1,8 @@
 extends RefCounted
 
-const Guard = preload("res://gate_defender.gd")
-const Runner = preload("res://player.gd")
-const Support = preload("res://support_run.gd")
+const Guard = preload("res://gameplay/defense/gate_defender.gd")
+const Runner = preload("res://gameplay/characters/player.gd")
+const Support = preload("res://gameplay/attack/support_run.gd")
 
 # The return travels towards the entry gate (+Z). Give the point chaser the
 # carrier's line, then stagger the cover runners inside their own channels.

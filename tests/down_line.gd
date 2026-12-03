@@ -45,7 +45,7 @@ func play_from_middle(drift: float, release_after: int) -> void:
 		check(cue < 0, "A square approach or covered seam drew a down run")
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	GridFixture.start(game, 2)
 	game.set_physics_process(false)

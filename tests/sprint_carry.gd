@@ -15,7 +15,7 @@ func palm_gap(game: Drill, side: int) -> float:
 	return absf((local / runner.Ball.RADII).length() - 1.0) * runner.Ball.RADII.x
 
 func replay() -> void:
-	var game := preload("res://drill.tscn").instantiate() as Drill
+	var game := preload("res://gameplay/drill.tscn").instantiate() as Drill
 	root.add_child(game)
 	game.enter_pitch()
 	game.set_physics_process(false)

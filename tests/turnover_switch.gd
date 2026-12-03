@@ -121,7 +121,7 @@ func check_landing_switch() -> void:
 	check(game.player_switch.next == new_option, "Switch shortlist survived a change of picture after the tap window")
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	game.select_mode(game.tutorial.FREEPLAY)
 	game.pad = PAD

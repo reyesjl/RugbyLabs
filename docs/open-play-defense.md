@@ -18,7 +18,7 @@
 
 ## Spacing in the coach's 7 v 5
 
-The present grid is 37 metres wide. Five defenders start 7.4 metres apart with 3.7 metres between each end defender and the poles. They start flat, 15 metres beyond the entry gate and five metres short of the try line. The coach’s 3 v 2 and 7 v 5 use these starting channels to maintain left-to-right order through open play. [Training course](../training_course.gd) · [Support channel width](../support_run.gd)
+The present grid is 37 metres wide. Five defenders start 7.4 metres apart with 3.7 metres between each end defender and the poles. They start flat, 15 metres beyond the entry gate and five metres short of the try line. The coach’s 3 v 2 and 7 v 5 use these starting channels to maintain left-to-right order through open play. [Training course](../practice/training_course.gd) · [Support channel width](../gameplay/attack/support_run.gd)
 
 The connected line treats the space between two neighbours as a shared responsibility. Its midpoint gives the defenders a reference for handing over a runner. A short overlap gives them time to confirm who can get there. The point defender keeps the carrier until their neighbour has the angle to take over. The old point can then guard the cutback. At the touchline there is only one neighbour.
 

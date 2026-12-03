@@ -2,7 +2,7 @@ extends "res://tests/field_locomotion.gd"
 
 const GridFixture = preload("res://tests/grid_fixture.gd")
 
-const OpenPlay = preload("res://sevens_open_play.gd")
+const OpenPlay = preload("res://gameplay/sevens/sevens_open_play.gd")
 var game: Drill
 var play := OpenPlay.new()
 var failed := false
@@ -98,7 +98,7 @@ func check_running_dives(guard: Drill.Course.GateDefender) -> void:
 	check(guard.dive_time < 0.0, "A defender assigned to cover abandoned his runner to dive")
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	game.set_physics_process(false)
 	GridFixture.start(game, 3)

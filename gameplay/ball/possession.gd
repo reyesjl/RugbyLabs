@@ -1,7 +1,7 @@
 extends RefCounted
 
-const Runner = preload("res://player.gd")
-const Ball = preload("res://rugby_ball.gd")
+const Runner = preload("res://gameplay/characters/player.gd")
+const Ball = preload("res://gameplay/ball/rugby_ball.gd")
 enum Phase { CARRY, GATHER, THROW, FLIGHT, KICK_CHARGE, KICK_DROP_BALL, KICK_CHASE, SECURE, DROP_BOUNCE, TRY_READY, GROUNDING, TRY_LOOSE, KICK_SET, RECALL, TACKLED, DEFENDER_GATHER, COACH_PUNT, LOOSE_DIVE }
 
 const SECURE_TIME := 0.22

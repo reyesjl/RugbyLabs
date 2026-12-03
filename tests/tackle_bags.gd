@@ -9,7 +9,7 @@ func check(ok: bool, message: String) -> void:
 		push_error(message)
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate() as Drill
+	game = preload("res://gameplay/drill.tscn").instantiate() as Drill
 	preload("res://tests/contact_course.gd").install(game)
 	root.add_child(game)
 	game.enter_pitch()

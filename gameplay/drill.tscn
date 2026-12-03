@@ -1,0 +1,126 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://gameplay/drill.gd" id="1"]
+
+[ext_resource type="PackedScene" path="res://practice/practice_ground.tscn" id="Ground"]
+
+[node name="RunningAndPassing" type="Node3D"]
+script = ExtResource("1")
+
+[node name="PracticeGround" parent="." instance=ExtResource("Ground")]
+
+[node name="Camera" type="Camera3D" parent="."]
+current = true
+fov = 46.0
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-55, -30, 0)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="PlayerMarker" type="Polygon2D" parent="HUD"]
+color = Color(0.15, 0.06, 0.07, 0.90)
+antialiased = true
+polygon = PackedVector2Array(-9, -11, 9, -11, 0, 0)
+
+[node name="Fill" type="Polygon2D" parent="HUD/PlayerMarker"]
+color = Color(1.0, 0.40, 0.36, 0.95)
+antialiased = true
+polygon = PackedVector2Array(-6.7, -9.7, 6.7, -9.7, 0, -1.8)
+
+[node name="TutorialOverlay" type="MarginContainer" parent="HUD"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme_override_constants/margin_bottom = 18
+
+[node name="CourseProgress" type="Label" parent="HUD"]
+anchor_right = 0.5
+offset_left = 29
+offset_right = -8
+offset_top = 24
+autowrap_mode = 3
+theme_override_colors/font_shadow_color = Color(0.03, 0.09, 0.1, 0.85)
+theme_override_constants/shadow_outline_size = 2
+theme_override_font_sizes/font_size = 18
+
+[node name="Stamina" type="ColorRect" parent="HUD"]
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 29.0
+offset_right = 185.0
+offset_top = -34.0
+offset_bottom = -27.0
+mouse_filter = 2
+color = Color(0.29, 0.35, 0.32, 0.52)
+
+[node name="Fill" type="ColorRect" parent="HUD/Stamina"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.55, 0.90, 0.71, 1)
+
+[node name="PowerBar" type="ColorRect" parent="HUD"]
+visible = false
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 29.0
+offset_right = 185.0
+offset_top = -48.0
+offset_bottom = -41.0
+mouse_filter = 2
+color = Color(0.29, 0.35, 0.32, 0.52)
+
+[node name="Fill" type="TextureProgressBar" parent="HUD/PowerBar"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+max_value = 1.0
+step = 0.0
+nine_patch_stretch = true
+tint_under = Color(0.84, 0.84, 0.84, 0.28)
+
+[node name="Sweep" type="ColorRect" parent="HUD"]
+visible = false
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 29.0
+offset_right = 185.0
+offset_top = -48.0
+offset_bottom = -41.0
+mouse_filter = 2
+color = Color(0.29, 0.35, 0.32, 0.52)
+
+[node name="Window" type="ColorRect" parent="HUD/Sweep"]
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.27, 0.56, 0.46, 0.92)
+
+[node name="Centre" type="ColorRect" parent="HUD/Sweep"]
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -1.0
+offset_right = 1.0
+mouse_filter = 2
+color = Color(1, 1, 1, 0.9)
+
+[node name="Cursor" type="ColorRect" parent="HUD/Sweep"]
+anchor_bottom = 1.0
+offset_right = 4.0
+mouse_filter = 2
+color = Color(0.66, 0.97, 0.78, 1)
+
+[node name="Result" type="Label" parent="HUD"]
+anchor_left = 0.5
+anchor_right = 1.0
+offset_left = 8.0
+offset_right = -29.0
+offset_top = 24
+horizontal_alignment = 2
+autowrap_mode = 3
+theme_override_colors/font_shadow_color = Color(0.03, 0.09, 0.1, 0.85)
+theme_override_constants/shadow_outline_size = 2
+theme_override_font_sizes/font_size = 22

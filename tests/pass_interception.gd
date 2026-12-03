@@ -48,7 +48,7 @@ func check_lane(offset: float, facing_passer: bool, expected: String) -> void:
 			check(not game.pass_tipper and game.player == receiver and game.phase == Drill.Phase.SECURE, "A defender outside the lane or facing away stole the pass")
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	game.select_mode(game.tutorial.FREEPLAY)
 	game.set_physics_process(false)

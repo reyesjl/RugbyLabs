@@ -1,8 +1,8 @@
 extends MeshInstance3D
 
-const Support = preload("res://support_run.gd")
-const Guard = preload("res://gate_defender.gd")
-const Runner = preload("res://player.gd")
+const Support = preload("res://gameplay/attack/support_run.gd")
+const Guard = preload("res://gameplay/defense/gate_defender.gd")
+const Runner = preload("res://gameplay/characters/player.gd")
 const REPEAT_WINDOW := 0.55
 const COVER_WINDOW := 1.35 # Seconds behind the best available teammate.
 

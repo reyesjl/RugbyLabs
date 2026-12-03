@@ -1,6 +1,6 @@
 extends "res://tests/field_locomotion.gd"
 
-const Breakdown = preload("res://tutorial_breakdown.gd")
+const Breakdown = preload("res://tutorials/tutorial_breakdown.gd")
 var game: Drill
 var failed := false
 
@@ -52,7 +52,7 @@ func wait_for(stage: Breakdown.Stage, limit := 200) -> void:
 	check(activity.stage == stage, "Expected stage %s, got %s (%s)" % [Breakdown.Stage.keys()[stage], activity.stage, game.tutorial.feedback])
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	game.menu.progress_file = "user://temporary-rugbylabs-breakdown-test.cfg"
 	root.add_child(game)
 	game.set_physics_process(false)

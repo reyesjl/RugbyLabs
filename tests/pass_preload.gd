@@ -206,7 +206,7 @@ func check_infield_skip() -> void:
 	check(game.player == outside, "Moving infield took away the skip to the edge")
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	GridFixture.start(game, 2) # Standalone 3 v 2
 	game.set_physics_process(false)

@@ -1,7 +1,7 @@
 extends RefCounted
 
-const SupportRun = preload("res://support_run.gd")
-const Runner = preload("res://player.gd")
+const SupportRun = preload("res://gameplay/attack/support_run.gd")
+const Runner = preload("res://gameplay/characters/player.gd")
 const POP_HOLD := 0.09
 const LONG_HOLD := 0.24
 const MAX_HOLD := 0.42

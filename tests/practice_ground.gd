@@ -4,7 +4,7 @@ func _initialize() -> void:
 	verify.call_deferred()
 
 func verify() -> void:
-	var venue := preload("res://practice_ground.tscn").instantiate()
+	var venue := preload("res://practice/practice_ground.tscn").instantiate()
 	root.add_child(venue)
 	var errors := PackedStringArray()
 	if not venue.find_children("*", "CollisionObject3D", true, false).is_empty():

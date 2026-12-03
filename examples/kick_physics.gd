@@ -1,6 +1,6 @@
 extends Node3D
 
-const Ball = preload("res://rugby_ball.gd")
+const Ball = preload("res://gameplay/ball/rugby_ball.gd")
 const MARK := Vector3(0, 0.6, -32)
 @onready var ball: Ball = $Ball
 @onready var camera: Camera3D = $Camera3D

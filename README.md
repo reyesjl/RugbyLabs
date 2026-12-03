@@ -45,13 +45,24 @@ RugbyLabs was built from scratch in Godot 4 with GDScript, with OpenAI Codex cod
 
 For the development prototype we inspected Rugby 08 PC files using **OTools**, wrote motion decoding and conversion tools, and used **vgmstream** to inspect and decode sound. ChatGPT helped make the character appearances. We imported skinned GLBs on a compatible skeleton, separated the appearances from the motion bank, and gave each actor its own playback. That lets a winger and coach share running and catching clips while choosing different actions and gaze targets. [OTools](https://github.com/FIFAM-Mods/otools) · [vgmstream](https://github.com/vgmstream/vgmstream) · [Shared character playback](gameplay/characters/character_motion.gd)
 
+## Project layout
+
+| Folder | What lives there |
+| --- | --- |
+| [runtime](runtime/) | Starts the game, lists the available modes and handles loading and returning to the menu. |
+| [gameplay](gameplay/) | The on-pitch session. Ball handling, attack, defense, contact, characters and the experimental sevens rules have their own folders. |
+| [practice](practice/) | The training ground, drill setup, Coach Tama and the equipment on the pitch. |
+| [tutorials](tutorials/) | The guided lessons, their objectives and the prompts players see. |
+| [ui/menus](ui/menus/) | The title and pause menus, controls guide, camera settings and soundtrack. The shared theme lives in the parent UI folder. |
+| [tests](tests/) | Godot replays for movement, contact, team AI, practice and menus. |
+
 ## Help build it
 
 | If you care about… | Start here | A useful first contribution |
 | --- | --- | --- |
-| Kicks and handling | [Ball physics](rugby_ball.gd), [passing](gameplay/ball/passing.gd) | Reproduce a bounce or a pass that feels wrong. Include your starting speed and the input you used. |
-| Rugby decisions | [Connected defense](gameplay/defense/connected_defense.gd), [support runs](support_run.gd) | Describe a 2 v 1 or 3 v 2 where a runner took the wrong shoulder. Sketch where each player started. |
-| Animation and contact | [Character playback](gameplay/characters/character_motion.gd), [tackle selection](front_tackle.gd) | Create an original run, catch or paired tackle. Mark foot plants, ball contact and release frames. |
-| Teaching and accessibility | [Coach dialogue](practice_coach.gd), [controls](controller_guide.gd), [lessons](mode_catalog.gd) | Identify the first prompt or binding that confused you and what you expected to happen. |
+| Kicks and handling | [Ball physics](gameplay/ball/rugby_ball.gd), [passing](gameplay/ball/passing.gd) | Reproduce a bounce or a pass that feels wrong. Include your starting speed and the input you used. |
+| Rugby decisions | [Connected defense](gameplay/defense/connected_defense.gd), [support runs](gameplay/attack/support_run.gd) | Describe a 2 v 1 or 3 v 2 where a runner took the wrong shoulder. Sketch where each player started. |
+| Animation and contact | [Character playback](gameplay/characters/character_motion.gd), [tackle selection](gameplay/contact/front_tackle.gd) | Create an original run, catch or paired tackle. Mark foot plants, ball contact and release frames. |
+| Teaching and accessibility | [Coach dialogue](practice/coach/practice_coach.gd), [controls](ui/menus/controller_guide.gd), [lessons](runtime/mode_catalog.gd) | Identify the first prompt or binding that confused you and what you expected to happen. |
 
 Open an issue with the system and scenario in the title. For a gameplay report include the Godot version, input device, what you did, and what happened. For a code change, include the smallest replay that demonstrates the behaviour. Original motion and rig-compatible characters are especially welcome. [Contributor area labels](https://github.com/reyesjl/RugbyLabs/labels?q=area) · [Open issues](https://github.com/reyesjl/RugbyLabs/issues)

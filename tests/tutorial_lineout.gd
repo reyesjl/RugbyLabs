@@ -1,6 +1,6 @@
 extends "res://tests/field_locomotion.gd"
 
-const Lineout = preload("res://tutorial_lineout.gd")
+const Lineout = preload("res://tutorials/tutorial_lineout.gd")
 const CHAPTER := 6
 var game: Drill
 var failed := false
@@ -43,7 +43,7 @@ func attempt(target: int, pod: int, frames_after_call: int, controller: bool) ->
 		if game.tutorial.finished or game.tutorial.retry_delay > 0.0: break
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	game.set_physics_process(false)
 	game.set_process_unhandled_input(false)

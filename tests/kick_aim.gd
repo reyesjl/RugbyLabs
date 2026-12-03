@@ -1,7 +1,7 @@
 extends SceneTree
 
-const Drill = preload("res://drill.gd")
-const Runner = preload("res://player.gd")
+const Drill = preload("res://gameplay/drill.gd")
+const Runner = preload("res://gameplay/characters/player.gd")
 const DT := 1.0 / 60.0
 var game: Drill
 
@@ -16,7 +16,7 @@ func direction(key: Key, down: bool) -> void:
 	Input.flush_buffered_events()
 
 func run() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	game.enter_pitch()
 	game.set_physics_process(false)

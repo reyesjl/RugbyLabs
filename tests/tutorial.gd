@@ -31,7 +31,7 @@ func keyboard_button(key: Key) -> void:
 		root.push_input(event, true)
 
 func check_reaction_rotation(game: Drill) -> void:
-	var coach := preload("res://practice_coach.gd").new()
+	var coach := preload("res://practice/coach/practice_coach.gd").new()
 	game.add_child(coach)
 	seed(3188)
 	var greetings_seen := {}
@@ -332,7 +332,7 @@ func check_slideshow(menu: Control) -> void:
 			check(slides.texture != before, "Slideshow repeated adjacent photos")
 
 func replay() -> void:
-	var game := preload("res://drill.tscn").instantiate() as Drill
+	var game := preload("res://gameplay/drill.tscn").instantiate() as Drill
 	var model_fixture := "user://tutorial-model-%d.cfg" % OS.get_process_id()
 	game.menu.appearance.settings_path = model_fixture
 	game.menu.progress_file = "user://temporary-rugbylabs-test-lesson.cfg"

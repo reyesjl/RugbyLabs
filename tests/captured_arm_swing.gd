@@ -4,7 +4,7 @@ func _initialize() -> void:
 	verify.call_deferred()
 
 func verify() -> void:
-	var preview = preload("res://movement_preview.tscn").instantiate()
+	var preview = preload("res://tools/previews/movement_preview.tscn").instantiate()
 	root.add_child(preview)
 	preview.set_process(false)
 	var actor = preview.get_node("Athlete")

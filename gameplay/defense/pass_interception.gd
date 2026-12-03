@@ -1,7 +1,7 @@
 extends RefCounted
 
-const Guard = preload("res://gate_defender.gd")
-const Runner = preload("res://player.gd")
+const Guard = preload("res://gameplay/defense/gate_defender.gd")
+const Runner = preload("res://gameplay/characters/player.gd")
 
 var previous_pass_ball := Vector3.INF
 var tipper: Guard

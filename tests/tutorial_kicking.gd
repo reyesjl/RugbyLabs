@@ -1,6 +1,6 @@
 extends "res://tests/field_locomotion.gd"
 
-const Kicking = preload("res://tutorial_kicking.gd")
+const Kicking = preload("res://tutorials/tutorial_kicking.gd")
 var game: Drill
 var failed := false
 
@@ -96,7 +96,7 @@ func kick_goals() -> void:
 			await ticks(139)
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	game.menu.progress_file = "user://temporary-kicking-lesson-test.cfg"
 	root.add_child(game)
 	game.set_physics_process(false)

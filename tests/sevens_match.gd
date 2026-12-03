@@ -35,7 +35,7 @@ func choose(caption: String) -> bool:
 	return false
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	game.set_physics_process(false)
 	game.pad = PAD

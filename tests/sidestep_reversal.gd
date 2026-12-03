@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Drill = preload("res://drill.gd")
+const Drill = preload("res://gameplay/drill.gd")
 const PAD := 4
 
 func axis(which: JoyAxis, value: float) -> void:
@@ -15,7 +15,7 @@ func _initialize() -> void:
 	replay.call_deferred()
 
 func replay() -> void:
-	var drill := preload("res://drill.tscn").instantiate() as Drill
+	var drill := preload("res://gameplay/drill.tscn").instantiate() as Drill
 	root.add_child(drill)
 	drill.enter_pitch()
 	drill.pad = PAD

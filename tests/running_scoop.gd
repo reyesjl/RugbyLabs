@@ -1,13 +1,13 @@
 extends SceneTree
 
-const Drill = preload("res://drill.gd")
+const Drill = preload("res://gameplay/drill.gd")
 const DT := 1.0/60.0
 
 func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	var game := preload("res://drill.tscn").instantiate() as Drill
+	var game := preload("res://gameplay/drill.tscn").instantiate() as Drill
 	root.add_child(game)
 	game.enter_pitch()
 	game.set_physics_process(false)

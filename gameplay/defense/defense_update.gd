@@ -1,10 +1,10 @@
 extends RefCounted
 
-const Course = preload("res://training_course.gd")
+const Course = preload("res://practice/training_course.gd")
 const Possession = preload("res://gameplay/ball/possession.gd")
 const Phase = Possession.Phase
-const Runner = preload("res://player.gd")
-const SupportRun = preload("res://support_run.gd")
+const Runner = preload("res://gameplay/characters/player.gd")
+const SupportRun = preload("res://gameplay/attack/support_run.gd")
 
 var possession: Possession
 var supports: Array[SupportRun]

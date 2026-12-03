@@ -4,7 +4,7 @@ const GridFixture = preload("res://tests/grid_fixture.gd")
 var game: Drill
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	GridFixture.start(game, 1)
 	game.set_physics_process(false)

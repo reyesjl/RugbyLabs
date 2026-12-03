@@ -31,7 +31,7 @@ func check_wide_cover_run(game: Drill) -> void:
 	check(running_pace > edge.SHUFFLE_SPEED + 0.8 and longest * DT < 0.45, "Wide cover should turn and run to close a long gap")
 
 func replay() -> void:
-	var game := preload("res://drill.tscn").instantiate() as Drill
+	var game := preload("res://gameplay/drill.tscn").instantiate() as Drill
 	root.add_child(game)
 	game.set_physics_process(false)
 	game.select_mode(game.tutorial.FIRST_LESSON)

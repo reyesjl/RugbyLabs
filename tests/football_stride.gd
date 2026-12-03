@@ -4,7 +4,7 @@ func _initialize() -> void:
 	verify.call_deferred()
 
 func verify() -> void:
-	var preview = preload("res://football_movement_preview.tscn").instantiate()
+	var preview = preload("res://tools/previews/football_movement_preview.tscn").instantiate()
 	root.add_child(preview)
 	preview.set_physics_process(false)
 	var athlete = preview.get_node("Athlete")

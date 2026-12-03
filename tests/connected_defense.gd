@@ -86,7 +86,7 @@ func test_skip() -> void:
 	check(game.player == receiver and game.course.defense.pressure != first, "A real skip pass did not transfer pressure toward the new receiver")
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	game.select_mode(game.tutorial.FREEPLAY)
 	game.set_physics_process(false)

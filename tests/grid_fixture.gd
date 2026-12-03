@@ -1,4 +1,4 @@
-extends "res://training_course.gd"
+extends "res://practice/training_course.gd"
 
 # Fixed formations for pass, chase and tackle regression tests.
 static func start(game, number: int, run_circuit := false) -> void:

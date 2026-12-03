@@ -1,7 +1,7 @@
 extends SceneTree
 
-const Drill = preload("res://drill.gd")
-const Pitch = preload("res://pitch.gd")
+const Drill = preload("res://gameplay/drill.gd")
+const Pitch = preload("res://gameplay/field/pitch.gd")
 var game: Drill
 var pings := 0
 var cone_hits := 0
@@ -19,7 +19,7 @@ func check(condition: bool, message: String) -> void:
 		failed = true
 
 func run() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	preload("res://tests/contact_course.gd").install(game)
 	root.add_child(game)
 	game.enter_pitch()

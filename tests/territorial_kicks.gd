@@ -1,7 +1,7 @@
 extends SceneTree
 
-const Drill = preload("res://drill.gd")
-const Runner = preload("res://player.gd")
+const Drill = preload("res://gameplay/drill.gd")
+const Runner = preload("res://gameplay/characters/player.gd")
 const DT := 1.0 / 60.0
 var game: Drill
 var turf_contacts := 0
@@ -12,7 +12,7 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	preload("res://tests/contact_course.gd").install(game)
 	root.add_child(game)
 	game.ball.turf_hit.connect(func(_where: Vector3, _speed: float): turf_contacts += 1)

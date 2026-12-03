@@ -10,7 +10,7 @@ func check(ok: bool, message: String) -> void:
 		failed = true
 
 func replay() -> void:
-	var game := preload("res://drill.tscn").instantiate() as Drill
+	var game := preload("res://gameplay/drill.tscn").instantiate() as Drill
 	root.add_child(game)
 	game.set_physics_process(false)
 	for match_play in [false, true]:

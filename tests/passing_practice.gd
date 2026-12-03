@@ -352,7 +352,7 @@ func check_line_press() -> void:
 		check(game.course.dummies[i].position.z > release_depth[i] + 0.15, "Defender %d stayed planted during the pass" % i)
 
 func replay() -> void:
-	game = preload("res://drill.tscn").instantiate()
+	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	game.pad = PAD
 	game.set_physics_process(false)

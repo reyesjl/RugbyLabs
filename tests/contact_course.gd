@@ -1,4 +1,4 @@
-extends "res://training_course.gd"
+extends "res://practice/training_course.gd"
 
 # Minimal repeatable pitch for individual equipment, contact and support tests.
 const START := Vector3.ZERO
