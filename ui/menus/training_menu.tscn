@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://ui/menus/menu_soundtrack.gd" id="Soundtrack"]
 [ext_resource type="AudioStream" path="res://assets/menu/navigation.wav" id="NavigationTone"]
 [ext_resource type="Script" path="res://ui/menus/menu_slideshow.gd" id="Slideshow"]
+[ext_resource type="PackedScene" path="res://ui/menus/credits.tscn" id="Credits"]
 
 [sub_resource type="Gradient" id="Shade"]
 offsets = PackedFloat32Array(0, 0.65, 1)
@@ -158,6 +159,10 @@ text = "Game Modes"
 unique_name_in_owner = true
 text = "Settings"
 
+[node name="CreditsButton" type="Button" parent="Front/Column/MenuPanel/Items/Choices"]
+unique_name_in_owner = true
+text = "Credits"
+
 [node name="Resume" type="Button" parent="Front/Column/MenuPanel/Items/Choices"]
 unique_name_in_owner = true
 text = "Resume"
@@ -289,6 +294,9 @@ mouse_filter = 2
 
 [node name="BackHint" type="Label" parent="Front/NavigationHints/BackHints"]
 text = "Back"
+
+[node name="Credits" parent="." instance=ExtResource("Credits")]
+visible = false
 
 [node name="Soundtrack" type="PanelContainer" parent="."]
 anchor_left = 1.0

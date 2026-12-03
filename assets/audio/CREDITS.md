@@ -6,7 +6,9 @@ The player tackle sounds come from EA Sports’ *Rugby 08* for PC. In `Audio/aem
 
 The shoulder bump uses the first impact layer on its own. The stiff arm uses a 130 ms edit of its first sample with the low thump filtered out.
 
-Coach Tama’s greetings, drill briefings, sideline observations and kick-to-kick stories were written for RugbyLabs and voiced using ElevenLabs Multilingual v2. Retries can play in silence.
+Scoring dives and loose-ball dives use `SFX_Slide`, subsong 33 of the same dry-pitch bank, decoded with vgmstream at its original 22,050 Hz mono rate.
+
+Coach Tama’s greetings, drill briefings, reactions, kick-to-kick stories and credits speech were written for RugbyLabs and recorded with his fine-tuned Eleven v4 voice (`BHhU6fTKdSX6bN7T1tpz`). The scripts include the delivery cues for each take. [Practice lines](../../docs/coach-tama-lines.tsv) · [Credits speech](../../docs/coach-tama-credits.txt)
 
 ## Menu soundtrack
 

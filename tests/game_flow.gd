@@ -39,6 +39,38 @@ func replay() -> void:
 	var soon: Label = menu.get_node("%Play").get_parent().get_node("Availability")
 	check(soon.is_visible_in_tree() and soon.text == "(Coming soon)", "Missing availability beside Play Now")
 	check(menu.get_node_or_null("%Zoo") == null, "Game Modes still exposes the development gallery")
+	var credits: ColorRect = menu.get_node("Credits")
+	var roll: RichTextLabel = credits.get_node("Window/Roll")
+	var narration: AudioStreamPlayer = credits.get_node("Narration")
+	var music: AudioStreamPlayer = menu.get_node("MenuMusic")
+	var soundtrack = menu.get_node("Soundtrack")
+	var normal_volume := music.volume_linear
+	choose("Credits")
+	var start_y := roll.position.y
+	check(narration.playing and is_equal_approx(music.volume_linear, normal_volume * 0.05), "Credits did not start narration and duck music")
+	if not narration.stream:
+		quit(1)
+		return
+	check(narration.stream.resource_path == credits.SPEECH_PATH, "Credits loaded the wrong recording")
+	narration.seek(narration.stream.get_length() * 0.5)
+	await process_frame
+	credits._process(1.0)
+	check(credits.is_visible_in_tree() and roll.position.y < start_y and roll.size.y > 0, "Credits did not scroll")
+	narration.seek(narration.stream.get_length() - 0.25)
+	var deadline := Time.get_ticks_msec() + 4000
+	while narration.get_playback_position() > 1.0 and Time.get_ticks_msec() < deadline:
+		await process_frame
+	await process_frame
+	check(credits.visible and narration.playing and narration.get_playback_position() < 1.0 and absf(roll.position.y - start_y) < 10.0, "Completed narration did not restart the credits")
+	menu.go_back()
+	check(not narration.playing and is_equal_approx(music.volume_linear, normal_volume), "Leaving credits did not restore the mix")
+	check(menu.get_node("%CreditsButton").has_focus(), "Leaving credits lost title menu focus")
+	soundtrack.toggle_playback()
+	choose("Credits")
+	check(narration.playing and music.stream_paused and is_equal_approx(roll.position.y, start_y), "Reopening credits lost the opening or resumed paused music")
+	credits.get_node("Return").pressed.emit()
+	check(music.stream_paused and not narration.playing, "Back lost the paused soundtrack preference")
+	soundtrack.toggle_playback()
 	choose("Settings")
 	check(menu.get_viewport().gui_get_focus_owner().text == "MALE  (SELECTED)", "Fresh install should select Male")
 	choose("Female")
@@ -53,8 +85,6 @@ func replay() -> void:
 	choose("Tutorial")
 	choose("Ruck")
 	check(not ResourceLoader.has_cached("res://assets/tutorial/breakdown_motion.tres"), "Previewing a lesson loaded its animations")
-	var music: AudioStreamPlayer = menu.get_node("MenuMusic")
-	var soundtrack = menu.get_node("Soundtrack")
 	if soundtrack.tracks.is_empty():
 		soundtrack.tracks.assign(["res://assets/audio/coach/duel_briefing.mp3"])
 		soundtrack.restart_playlist()

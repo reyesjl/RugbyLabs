@@ -14,9 +14,23 @@ const ANY_VISIT := {
 const WARM_GREETING := preload("res://assets/audio/coach/greeting_warm_enough.mp3")
 const DRILL_GREETING := preload("res://assets/audio/coach/greeting_another_one.mp3")
 const DUEL_BRIEFING := preload("res://assets/audio/coach/duel_briefing.mp3")
-const REACTION_CHANCE := 1.25 / 3.0
-enum Reaction { CHANNEL, TACKLED, TURNOVER, TRY, SKILL_TRY, STEP_TRY, TRUCK_TRY, FEND_TRY }
+const DRAW_AND_PASS_BRIEFING := preload("res://assets/audio/coach/draw_and_pass_briefing.mp3")
+const WORK_THE_OVERLAP_BRIEFING := preload("res://assets/audio/coach/work_the_overlap_briefing.mp3")
+const FIND_THE_SPACE_BRIEFING := preload("res://assets/audio/coach/find_the_space_briefing.mp3")
+const REACTION_CHANCE := 0.45
+enum Reaction {
+	CHANNEL, TACKLED, TURNOVER, TRY, SKILL_TRY, STEP_TRY, TRUCK_TRY, FEND_TRY,
+	DRAW_AND_PASS_FAILURE, WORK_THE_OVERLAP_FAILURE, FIND_THE_SPACE_FAILURE,
+}
+const FAILURE_BY_SUPPORT_COUNT := {
+	1: Reaction.DRAW_AND_PASS_FAILURE,
+	2: Reaction.WORK_THE_OVERLAP_FAILURE,
+	6: Reaction.FIND_THE_SPACE_FAILURE,
+}
 const REPLIES := {
+	Reaction.DRAW_AND_PASS_FAILURE: [preload("res://assets/audio/coach/draw_and_pass_failure.mp3")],
+	Reaction.WORK_THE_OVERLAP_FAILURE: [preload("res://assets/audio/coach/work_the_overlap_failure.mp3")],
+	Reaction.FIND_THE_SPACE_FAILURE: [preload("res://assets/audio/coach/find_the_space_failure.mp3")],
 	Reaction.CHANNEL: [
 		preload("res://assets/audio/coach/channel_wing.mp3"),
 		preload("res://assets/audio/coach/channel_cricket.mp3"),
@@ -61,6 +75,7 @@ enum Page { GREETING, DRILLS, RESULT }
 
 var greeting_text := ""
 var previous_greeting: AudioStream
+var active_briefing: AudioStream
 var page := Page.GREETING
 var result_text := ""
 var speaker := Label.new()
@@ -151,6 +166,7 @@ func add_drill(title: String, briefing: String, start: Callable, briefing_voice:
 func start_drill(option: Button, start: Callable, briefing_voice: AudioStream) -> void:
 	last_drill = option
 	retry = start
+	active_briefing = briefing_voice
 	if briefing_voice: play_voice(briefing_voice)
 	else: voice.stop()
 	start.call(true)
@@ -224,10 +240,14 @@ func begin_rep() -> void:
 	commented = false
 	heard_events.clear()
 
+func failed_drill(support_count: int) -> void:
+	if FAILURE_BY_SUPPORT_COUNT.has(support_count):
+		react(FAILURE_BY_SUPPORT_COUNT[support_count])
+
 func react(event: Reaction) -> void:
 	if quiet_rep or commented or heard_events.has(event): return
 	heard_events[event] = true
-	if voice.playing and voice.stream == DUEL_BRIEFING: return
+	if voice.playing and voice.stream == active_briefing: return
 	if randf() >= REACTION_CHANCE: return
 	commented = true
 	# Roll for speech once. Then choose how specific the praise should be.

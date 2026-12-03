@@ -260,8 +260,11 @@ func check_coach_duel(game: Drill) -> void:
 	choose(dialogue, "Show me the drills")
 	for count: int in [1, 2, 6]:
 		var title: String = {1: "2 v 1 · Draw and pass", 2: "3 v 2 · Work the overlap", 6: "7 v 5 · Find the space"}[count]
+		var failure: int = {1: dialogue.Reaction.DRAW_AND_PASS_FAILURE, 2: dialogue.Reaction.WORK_THE_OVERLAP_FAILURE, 6: dialogue.Reaction.FIND_THE_SPACE_FAILURE}[count]
 		var defenders := mini(count, 5)
 		choose(dialogue, title)
+		var briefing: AudioStream = {1: dialogue.DRAW_AND_PASS_BRIEFING, 2: dialogue.WORK_THE_OVERLAP_BRIEFING, 6: dialogue.FIND_THE_SPACE_BRIEFING}[count]
+		check(dialogue.voice.playing and dialogue.voice.stream == briefing, "Wrong coach briefing for " + title)
 		check(game.supports.size() == count and course.dummies.size() == defenders and course.poles.size() == 6, "Wrong players or poles for " + title)
 		check(course.duel == course.Duel.READY, "Overload should wait for the carrier at the gate")
 		game.restart_mode()
@@ -303,13 +306,16 @@ func check_coach_duel(game: Drill) -> void:
 				game._physics_process(DT)
 				if dialogue.visible: break
 			check(dialogue.visible and dialogue.line.text == "Try scored", "The outside receiver should be able to ground the ball")
+			check(not dialogue.heard_events.has(failure), "Scoring offered failure feedback for " + title)
 		choose(dialogue, "Run it again")
 		check(game.player == game.starting_player, "Retry should give control back to the selected starter after a pass")
 		check(course.practice_lineup == lineup, "Retry should keep the practice lineup")
 		for member in game.supports: check(member.runner in targets, "Retry replaced a support runner")
 		check(course.duel == course.Duel.READY and game.supports.size() == count and not dialogue.voice.playing, "Retry should silently restore the selected overload")
+		dialogue.quiet_rep = false
 		game.player.position.x = course.duel_half_width + 0.5
 		game._physics_process(DT)
+		check(dialogue.heard_events.has(failure) and not dialogue.heard_events.has(dialogue.Reaction.CHANNEL), "Failed rep should roll only the selected drill’s feedback: " + title)
 		if count != 6: choose(dialogue, "Choose another drill")
 		else: choose(dialogue, "Back to Freeplay")
 	check(course.open_freeplay() and game.supports.is_empty() and course.dummies.is_empty() and course.poles.is_empty(), "Leaving the overload should clear the practice pitch")

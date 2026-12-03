@@ -15,6 +15,7 @@ const TACKLE_IMPACT := preload("res://assets/audio/tackles/impact.tres")
 const TACKLE_IMPACT_LAYER := preload("res://assets/audio/tackles/impact_layer.tres")
 const TACKLE_GROUND := preload("res://assets/audio/tackles/ground.tres")
 const TACKLE_GROUND_LAYER := preload("res://assets/audio/tackles/ground_layer.tres")
+const TRY_SLIDE := preload("res://assets/audio/try_slide.wav")
 const FEND_CONTACT := preload("res://assets/audio/tackles/fend_contact.wav")
 var equipment: Array[AudioStreamPlayer3D] = []
 var next_voice := 0
@@ -73,6 +74,10 @@ func tackle_hit(at: Vector3, closing_speed: float) -> void:
 func tackle_ground(at: Vector3) -> void:
 	play_one_shot(TACKLE_GROUND, at, -8.0)
 	play_one_shot(TACKLE_GROUND_LAYER, at, -14.0)
+
+func try_slide(at: Vector3, speed: float) -> void:
+	play_one_shot(TACKLE_GROUND, at, -15.0)
+	play_one_shot(TRY_SLIDE, at, lerpf(-10.0, -5.0, smoothstep(0.5, 6.0, speed)))
 
 func counter_hit(at: Vector3, speed: float, fend: bool) -> void:
 	var intensity := smoothstep(1.0, 7.4, speed)

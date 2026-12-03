@@ -136,16 +136,28 @@ func loose_dive(z: float, miss: bool) -> void:
 	if miss: game.ball.linear_velocity = Vector3.RIGHT * 5.0
 	var caught := false
 	var recovered := false
+	var slides := 0
 	for tick in 330:
 		await physics_frame
+		var first_voice := game.pitch_audio.next_voice
 		game._physics_process(DT)
+		slides += new_slide_sounds(first_voice)
 		caught = caught or game.ball.freeze
 		if game.phase not in [Drill.Phase.LOOSE_DIVE, Drill.Phase.GROUNDING]:
 			recovered = true
 			break
 	check(recovered and caught != miss and game.try_scored == (not miss and z < -45), "Incorrect loose-dive catch, miss or grounding")
+	check(slides == 1, "Loose-ball dive should sound once whether caught or missed")
 	check(game.phase == (Drill.Phase.KICK_CHASE if miss else Drill.Phase.TRY_LOOSE if game.try_scored else Drill.Phase.CARRY), "Loose dive did not return to the correct possession")
 	aim_stick(Vector2.ZERO)
+
+func new_slide_sounds(first_voice: int) -> int:
+	var audio := game.pitch_audio
+	var count := 0
+	while first_voice != audio.next_voice:
+		if audio.equipment[first_voice].stream == audio.TRY_SLIDE: count += 1
+		first_voice = (first_voice + 1) % audio.equipment.size()
+	return count
 
 func check_drop_difficulty() -> void:
 	var periods: Array[float] = []
@@ -244,11 +256,17 @@ func finish(z: float, speed: float, dive: bool, should_score: bool, big := false
 	var low := 20.0
 	var peak_boot_clearance := 0.0
 	var slide_ticks := 0
+	var slides := 0
 	var recovered := false
 	for tick in 260:
 		await physics_frame
 		if game.phase != Drill.Phase.GROUNDING: break
+		var first_voice := game.pitch_audio.next_voice
 		game.update_grounding(DT)
+		var sounds := new_slide_sounds(first_voice)
+		if sounds > 0:
+			check(absf(game.phase_time - Runner.try_contact_time(game.try_clip)) < 0.08, "Slide sound missed the turf-contact pose")
+		slides += sounds
 		low = minf(low, game.ball.position.y)
 		recovered = recovered or game.try_recovery != null
 		var expected := &"TryRunning" if speed >= 1.6 else &"TryStanding"
@@ -271,6 +289,7 @@ func finish(z: float, speed: float, dive: bool, should_score: bool, big := false
 			if game.phase_time >= Runner.try_contact_time(expected) and game.velocity.length() > 0.35:
 				slide_ticks += 1
 				check(sk.to_global(runner.joint_position(runner.head)).y > 0.23, "Head hit the pitch on landing")
+	check(slides == int(dive), "A scoring dive should sound once and a placement should have no slide")
 	if dive:
 		check(recovered and game.player.skeleton.to_global(game.player.joint_position(game.player.pelvis)).y > 0.70, "Scoring dive did not recover to standing")
 		check(peak_boot_clearance > 0.30 and slide_ticks >= 7, "Jump or moving slide was missing")

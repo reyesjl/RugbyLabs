@@ -7,7 +7,7 @@ signal mode_requested(chapter: int)
 
 const Prompts = preload("res://ui/menus/menu_prompts.gd")
 const Lessons = preload("res://runtime/mode_catalog.gd")
-enum Page { HOME, MODES, PRACTICE, TUTORIAL, BRIEFING, COMPLETE, CONTROLS, FULL_TIME, SETTINGS }
+enum Page { HOME, MODES, PRACTICE, TUTORIAL, BRIEFING, COMPLETE, CONTROLS, FULL_TIME, SETTINGS, CREDITS }
 
 @onready var panel: PanelContainer = %MenuPanel
 @onready var title_shade := panel.get_theme_stylebox("panel")
@@ -40,10 +40,13 @@ func _ready() -> void:
 	if not InputMap.action_has_event("ui_accept", confirm):
 		InputMap.action_add_event("ui_accept", confirm)
 	progress.load(progress_file)
-	for button in [%Play, %Modes, %Settings, %Practice, %Tutorial, %ExitMode, %Resume, %ControlsButton, %CameraButton, %Quit, %LessonBack]:
+	for button in [%Play, %Modes, %Settings, %CreditsButton, %Practice, %Tutorial, %ExitMode, %Resume, %ControlsButton, %CameraButton, %Quit, %LessonBack]:
 		style_option(button)
 	%Modes.pressed.connect(open_modes)
 	%Settings.pressed.connect(open_settings)
+	%CreditsButton.pressed.connect(open_credits)
+	$Credits.closed.connect(go_back)
+	$Credits.visibility_changed.connect(func(): $Soundtrack.set_credits_mix($Credits.is_visible_in_tree()))
 	%Practice.pressed.connect(open_practice)
 	%Tutorial.pressed.connect(open_tutorial)
 	%ExitMode.pressed.connect(exit_mode_requested.emit)
@@ -62,6 +65,7 @@ func update_hints() -> void:
 	%SelectIcon.accessibility_name = "A button" if uses_pad else "Enter key"
 	%BackIcon.accessibility_name = "B button" if uses_pad else "Escape key"
 	%Back.icon = %BackIcon.texture
+	$Credits/Return.icon = %BackIcon.texture
 	%Back.tooltip_text = "Back (B)" if uses_pad else "Back (Esc)"
 	$Soundtrack.update_hints(uses_pad)
 
@@ -109,6 +113,7 @@ func display(next: Page, title := "") -> void:
 	layout_page()
 	%Front.show()
 	%Guides.hide()
+	$Credits.hide()
 	%PageHeading.text = title
 	%PageHeading.visible = not title.is_empty()
 	%Choices.visible = next == Page.HOME
@@ -127,6 +132,7 @@ func home(focus: Button = null) -> void:
 	%Play.get_parent().visible = not started
 	%Modes.visible = not started
 	%Settings.visible = not started
+	%CreditsButton.visible = not started
 	%ExitMode.get_parent().visible = started
 	%Resume.visible = started
 	%CameraButton.visible = started
@@ -146,6 +152,11 @@ func open_settings() -> void:
 
 	if not OS.has_feature("web"):
 		option("Music folder…", $Soundtrack.choose_folder)
+
+func open_credits() -> void:
+	page = Page.CREDITS
+	%Front.hide()
+	$Credits.open()
 
 func choose_appearance(choice: String) -> void:
 	if choice == appearance.selected(): return
@@ -229,6 +240,7 @@ func go_back() -> void:
 	match page:
 		Page.MODES: home(%Modes)
 		Page.SETTINGS: home(%Settings)
+		Page.CREDITS: home(%CreditsButton)
 		Page.FULL_TIME, Page.COMPLETE: exit_mode_requested.emit()
 		Page.PRACTICE, Page.TUTORIAL:
 			open_modes(%Tutorial if page == Page.TUTORIAL else %Practice)

@@ -8,6 +8,7 @@ var folder := ""
 var track_titles: Dictionary[String, String] = {}
 
 @onready var player: AudioStreamPlayer = $"../MenuMusic"
+@onready var normal_volume_db := player.volume_db
 @onready var window: Control = $Rows/Window
 @onready var title: Label = $Rows/Window/Title
 @onready var repeat_title: Label = $Rows/Window/Repeat
@@ -170,6 +171,9 @@ func change_track(direction: int) -> void:
 func toggle_playback() -> void:
 	paused_by_user = not paused_by_user
 	sync_playback()
+
+func set_credits_mix(active: bool) -> void:
+	player.volume_db = normal_volume_db + (linear_to_db(0.05) if active else 0.0)
 
 func follow_loading_screen(screen: Control) -> void:
 	loading_screen = screen

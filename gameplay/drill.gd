@@ -304,9 +304,9 @@ func _ready() -> void:
 	$HUD.add_child(coach_prompt)
 	practice_coach.dismissed.connect(dismiss_coach)
 	practice_coach.add_drill("1 v 1 · Beat the defender", "One defender, five metres out. Beat them and ground the ball.", start_duel, practice_coach.DUEL_BRIEFING)
-	practice_coach.add_drill("2 v 1 · Draw and pass", "Carry through the poles with one teammate. Draw the defender, then pass or take the space yourself.", start_duel.bind(1), practice_coach.DUEL_BRIEFING)
-	practice_coach.add_drill("3 v 2 · Work the overlap", "Three attackers, two defenders. Carry through the poles and move the ball into space to score.", start_duel.bind(2, 2), practice_coach.DUEL_BRIEFING)
-	practice_coach.add_drill("7 v 5 · Find the space", "Seven attackers, five defenders. Draw the line and move the ball into the open channels.", start_duel.bind(6, 5), null)
+	practice_coach.add_drill("2 v 1 · Draw and pass", "Carry through the poles with one teammate. Draw the defender, then pass or take the space yourself.", start_duel.bind(1), practice_coach.DRAW_AND_PASS_BRIEFING)
+	practice_coach.add_drill("3 v 2 · Work the overlap", "Three attackers, two defenders. Carry through the poles and move the ball into space to score.", start_duel.bind(2, 2), practice_coach.WORK_THE_OVERLAP_BRIEFING)
+	practice_coach.add_drill("7 v 5 · Find the space", "Seven attackers, five defenders. Draw the line and move the ball into the open channels.", start_duel.bind(6, 5), practice_coach.FIND_THE_SPACE_BRIEFING)
 	landing_marker.animate = camera_settings.ring_motion.button_pressed
 	camera_settings.ring_motion.toggled.connect(func(enabled: bool): landing_marker.animate = enabled)
 	menu.resume_requested.connect(enter_pitch)
@@ -896,6 +896,7 @@ func start_duel(briefing := false, support_runners := 0, defenders := 1) -> void
 
 func finish_duel(result: String) -> void:
 	if practice_coach.visible: return
+	if not try_scored: practice_coach.failed_drill(course.duel_supports)
 	play_whistle(START_WHISTLE)
 	PhysicsServer3D.space_set_active(get_world_3d().space, false)
 	$HUD.hide()
@@ -914,7 +915,7 @@ func dismiss_coach() -> void:
 
 func check_duel() -> bool:
 	if course.outside_duel(player.position):
-		practice_coach.react(practice_coach.Reaction.CHANNEL)
+		if course.duel_supports == 0: practice_coach.react(practice_coach.Reaction.CHANNEL)
 		finish_duel("Out of the channel")
 		return true
 	if not ball.freeze and course.outside_duel(ball.position):
@@ -1281,7 +1282,7 @@ func _physics_process(dt: float) -> void:
 			if not tackle_went_out and tackle.ball_on_turf and Pitch.in_attacking_in_goal(tackle.turf_contact):
 				tackle.ball_released = true
 				award_grounded_try(tackle.turf_contact)
-		if course.duel == Course.Duel.LIVE and tackle.ball_released and not was_released and not try_scored:
+		if course.duel == Course.Duel.LIVE and course.duel_supports == 0 and tackle.ball_released and not was_released and not try_scored:
 			practice_coach.react(practice_coach.Reaction.TACKLED)
 		if before < tackle.grounded and tackle.time >= tackle.grounded:
 			var hip := player.skeleton.to_global(player.joint_position(player.pelvis))
@@ -1974,6 +1975,7 @@ func begin_loose_dive(guard: Course.GateDefender = null) -> void:
 	possession.enter(Phase.LOOSE_DIVE)
 
 func update_grounding(dt: float) -> void:
+	var previous_time := phase_time
 	phase_time += dt
 	if phase == Phase.TRY_READY:
 		sample_try_aim()
@@ -2042,20 +2044,27 @@ func update_grounding(dt: float) -> void:
 	var blend := lerpf(try_load, 1.0, smoothstep(0.0, 0.12, phase_time))
 	if not diving: blend *= 1.0 - smoothstep(duration - 0.14, duration, phase_time)
 	runner.pose_try(dt, motion, try_clip, minf(phase_time, duration), blend, ball.freeze and not try_scored)
+	# Play once as the hands enter the clip's turf-contact window, even on a missed dive.
+	var contact_time := Runner.try_contact_time(try_clip)
+	var landing_time := contact_time - (0.08 if try_clip == &"LooseDive" else 1.0 / 15.0)
+	if diving and previous_time < landing_time and phase_time >= landing_time:
+		var hip := runner.skeleton.to_global(runner.joint_position(runner.pelvis))
+		pitch_audio.try_slide(Vector3(hip.x, runner.global_position.y, hip.z), motion.length())
 	if phase == Phase.LOOSE_DIVE and not ball.freeze:
 		if claim_dive_ball(runner, guard) and try_scored: return
 	elif not try_scored:
 		ball.global_transform = runner.ball_socket.global_transform
-		var in_reach := phase_time >= Runner.try_contact_time(try_clip) - 1.0 / 15.0
+		var in_reach := phase_time >= contact_time - 1.0 / 15.0
 		if in_reach and ball.position.y <= ball.RADII.x + 0.015 and Pitch.in_attacking_in_goal(-ball.position if guard else ball.position):
 			if guard:
 				try_scored = true
 				sevens.try_awarded(self, -ball.position, 1 - sevens.attack)
 				return
 			if course.duel != Course.Duel.OFF and course.outside_duel(player.position):
-				practice_coach.react(practice_coach.Reaction.CHANNEL)
+				if course.duel_supports == 0: practice_coach.react(practice_coach.Reaction.CHANNEL)
 				finish_duel("Out of the channel")
 				return
+			if not diving: pitch_audio.bounce(ball.position, 2.0)
 			award_grounded_try(ball.position)
 			if sevens: return
 	if phase_time >= duration:

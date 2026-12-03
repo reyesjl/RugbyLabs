@@ -1,0 +1,81 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/menus/credits.gd" id="1"]
+
+[node name="Credits" type="ColorRect"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 1)
+script = ExtResource("1")
+
+[node name="Narration" type="AudioStreamPlayer" parent="."]
+
+[node name="Window" type="Control" parent="."]
+anchor_left = 0.16
+anchor_top = 0.07
+anchor_right = 0.84
+anchor_bottom = 1.0
+offset_bottom = -94.0
+clip_contents = true
+mouse_filter = 2
+
+[node name="Roll" type="RichTextLabel" parent="Window"]
+anchor_right = 1.0
+mouse_filter = 2
+fit_content = true
+scroll_active = false
+bbcode_enabled = true
+theme_override_colors/default_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/normal_font_size = 24
+text = "[center][font_size=42][b]To the Rugby 08 team[/b][/font_size]
+
+I grew up playing Rugby 08. It made me want to pick up a ball and play rugby myself. Years later, when I started building RugbyLabs, I was still chasing the feeling of drawing the last defender and putting my mate through.
+
+
+[font_size=32][b]HB Studios[/b][/font_size]
+Lunenburg, Nova Scotia, Canada
+
+Electronic Arts published Rugby 08 under its EA Sports label for PlayStation 2 and Windows in 2007.
+
+
+[color=#ffdc47]Creative Director[/color]
+Jeremy Wellard
+
+[color=#ffdc47]Producer[/color]
+Alastair Jarvis
+
+[color=#ffdc47]Technical Director[/color]
+Chris Pink
+
+[color=#ffdc47]Technical Lead[/color]
+Darryl Wright
+
+[color=#ffdc47]Programming Team[/color]
+Adam Biggs
+Adam Viljakainen
+Peter Wilson
+
+[color=#ffdc47]Art Director[/color]
+Peter Jones
+
+[color=#ffdc47]Animation[/color]
+Joel Thompson
+
+
+To everyone who worked on Rugby 08, thank you. You gave so many of us memories we still talk about. Every time someone updates a roster, hands a friend the second controller, or heads outside to try that move with a real ball, a little bit of your game lives on.
+
+RugbyLabs is my way of saying thanks.
+
+[font_size=18]Original team credits from MobyGames, Rugby 08 (PlayStation 2).[/font_size][/center]"
+
+[node name="Return" type="Button" parent="."]
+anchor_left = 0.145
+anchor_top = 1.0
+anchor_right = 0.145
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -64.0
+offset_right = 120.0
+offset_bottom = -20.0
+theme_type_variation = &"DialogAction"
+text = "Back"
