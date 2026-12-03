@@ -15,3 +15,9 @@ The practical release choice is to publish the independently written game system
 ## Handling a report
 
 The README should give a rights holder a working contact route. Ask for the affected path or release URL and the work it came from. Review the report promptly and remove or replace affected material in downloads under the project's control when warranted. A claimant may also use GitHub's formal channel directly. GitHub's notice-and-takedown process protects its role as a hosting provider and gives the parties procedures for addressing a claim. Agreeing to respond to a future complaint grants no publishing rights today. [GitHub DMCA policy and reporting instructions](https://docs.github.com/en/site-policy/content-removal-policies/dmca-takedown-policy)
+
+## Updating the public edition
+
+The full development checkout tracks the exact public paths in `tools/public-files.txt`. Review additions for provenance before listing them. From that checkout, run `python3 tools/export_public_source.py /path/to/new-empty-staging-directory` using a new destination. This stages a committed revision and sets the public default scene to the procedural kick example.
+
+Compare the staged files with a clone of the public repository. Apply the reviewed changes there, including intentional removals. Import and launch that checkout in Godot, then push its own branch. The full development branch contains historical media, so it stays local. The two repositories have separate root commits.
