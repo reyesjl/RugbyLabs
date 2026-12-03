@@ -1,6 +1,6 @@
 extends RefCounted
 
-enum Layer { GROUND = 1, BAG = 2, CONE = 4, POLE = 8, BALL = 16, FOOT = 32, TORSO = 64, POST_PAD = 128, PALM = 256, PIN = 512, DUMMY = 1024 }
+enum Layer { GROUND = 1, BAG = 2, CONE = 4, POLE = 8, BALL = 16, FOOT = 32, TORSO = 64, POST_PAD = 128, PALM = 256, DUMMY = 1024 }
 
 static func collider(body: CollisionObject3D, shape: Shape3D, at := Vector3.ZERO) -> void:
 	var collision := CollisionShape3D.new()

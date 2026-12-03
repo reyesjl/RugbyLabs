@@ -39,12 +39,10 @@ func replay() -> void:
 	root.add_child(game)
 	game.set_physics_process(false)
 	game.pad = PAD
-	if not choose("Play Now") or not choose("Kick Off"):
-		quit(1)
-		return
+	game.select_mode(game.tutorial.SEVENS)
 	var match_game = game.sevens
 	if not match_game:
-		push_error("Kick Off did not create a match")
+		push_error("Experimental sevens entry did not create a match")
 		quit(1)
 		return
 	check(match_game.stage == match_game.Stage.RESTART and match_game.half == 1, "Missing opening kick-off")
@@ -83,7 +81,7 @@ func replay() -> void:
 		check(game.sevens.stage == game.sevens.Stage.RESTART and game.sevens.score == [0, 0] and game.sevens.half == 1, "Replay did not start a fresh fixture")
 	await check_defender_loose_dive(false)
 	await check_defender_loose_dive(true)
-	if not failed: print("PASS: Play Now, 7v7 kickoffs, controls, paused clock, both sides' tries and conversions, half time and full time")
+	if not failed: print("PASS: Experimental 7v7 kickoffs, controls, paused clock, both sides' tries and conversions, half time and full time")
 	quit(1 if failed else 0)
 
 func check_defender_loose_dive(in_goal: bool) -> void:
