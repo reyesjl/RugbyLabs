@@ -1,0 +1,9 @@
+The six grass footfalls are edited from the running section of Nox_Sound’s *Footsteps_Mountain_Boots_Grass_Mono.wav*. The punt and turf impact are short, separately filtered contacts from amsaenz03’s *Soccer Ball Kick Dribble in Grass*. Both source recordings are CC0. [Boot recording](https://freesound.org/people/Nox_Sound/sounds/556042/) · [Ball recording](https://freesound.org/people/amsaenz03/sounds/788268/) · [CC0](https://creativecommons.org/publicdomain/zero/1.0/)
+
+The tackle-bag thud, hollow plastic cone tap and goal-frame ping are original synthesized effects made for RugbyLabs.
+
+The player tackle sounds come from EA Sports’ *Rugby 08* for PC. In `Audio/aems.big`, the dry-pitch bank `sfx_pitch_dry.abk` contains two five-sample layers per event. The four sets in `tackles/` are ABK subsongs 1–5 and 6–10 for `SFX_Tackle_Impact`, and 11–15 and 16–20 for `SFX_Tackle_Ground`. They were decoded at their original 22,050 Hz mono rate with [vgmstream](https://github.com/vgmstream/vgmstream).
+
+The shoulder bump uses the first impact layer on its own. The stiff arm uses a 130 ms edit of its first sample with the low thump filtered out.
+
+Coach Tama’s greetings, drill briefings, sideline observations and kick-to-kick stories were written for RugbyLabs and voiced using ElevenLabs Multilingual v2. Retries can play in silence.

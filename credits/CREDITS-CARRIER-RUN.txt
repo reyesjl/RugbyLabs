@@ -1,0 +1,16 @@
+carrier_run.tres and off_ball_arm_swing.tres
+
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.
+
+The leg motion is adapted from CMU Graphics Lab subject 09, trial 01.
+RugbyLabs retargeted one stride to the athlete, aligned the foot contacts,
+and combined it with upper-body motion from the Quaternius CC0 jog.
+See LICENSE-ANIMATIONS.txt for the Quaternius notice.
+
+CMU permits inclusion of its motion data in commercial products and
+prohibits direct resale of the data, including converted data.
+Source and terms: https://mocap.cs.cmu.edu/
+
+Off-ball running uses the upper-arm and forearm directions from the same
+CMU 09_01 stride, retargeted to the athlete and aligned with the leg cycle.

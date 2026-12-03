@@ -1,0 +1,17 @@
+drop_goal_swing.tres
+
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.
+
+CMU Graphics Lab subject 10, trial 01, soccer kick, recorded at 120 Hz.
+Source: https://mocap.cs.cmu.edu/subjects/10/10_01.c3d
+Terms: https://mocap.cs.cmu.edu/
+CMU permits inclusion in commercial products and prohibits direct resale
+of the motion data, including converted data.
+
+RugbyLabs sampled the right leg, boot, both arms and shoulder line at
+60 Hz, using samples 558–666 relative to the first sample in the file.
+The tracked ball begins moving around sample 600. The swing is expressed
+in the kick direction and fitted to the athlete's limb lengths at runtime.
+The support-foot plant, rising-ball contact and elevated finish are rugby
+adaptations.
