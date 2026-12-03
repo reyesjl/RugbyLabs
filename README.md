@@ -12,15 +12,21 @@ For original RugbyLabs code that I own, you may copy, modify and share it, inclu
 
 ## Why build a rugby game?
 
-The moment I want to get right is a two-on-one. You square up the defender, see their hips turn, give the pass and watch your mate run into the space you made. Rugby 08 got me hooked on that feeling. I started RugbyLabs to find out how much more control a modern game could give you over those few strides.
+I grew up playing Rugby 08 and got absolutely hooked. Apparently I wasn't the only one. Years later, people are still playing it, making mods and updating the rosters so they can take this season’s team out on the pitch. I love that a rugby game has a community willing to do that much to keep it alive. [A roster editor from The Rugby Forum community](https://www.therugbyforum.com/threads/roster-studio-for-rugby-08-free-desktop-browser-roster-editor.51069/)
+
+I've tried plenty of rugby games since, and none have scratched that same itch for me. Playing newer football games made the gap especially frustrating. I could feel a defender change direction under my thumb, jockey to buy a second, then turn and chase. I wanted that kind of control in a rugby game. From the outside, it’s felt like rugby keeps falling down studios’ priority lists because it doesn’t bring in the money the bigger sports do. Eventually I got tired of waiting and started building the game I wanted to play.
+
+I called it **RugbyLabs** because it’s a place to try things on a training pitch, one piece at a time. My favourite test is a two-on-one. Can I run straight long enough to make the defender plant a foot, give the pass just before contact, and put my mate through untouched? If that feels like rugby with two attackers and one defender, then I’ve got something worth building a team around.
 
 ## Run it
 
-Choose **Game Modes → Practice → Freeplay** and walk up to Coach Tama to pick a drill. For guided play, choose **Game Modes → Tutorial**. Play Now is marked *Coming soon* while sevens is being redesigned. [Play the training demo](https://reyesjl.github.io/RugbyLabs/) · [Download the browser build](https://github.com/reyesjl/RugbyLabs/releases/latest)
+- **Browser.** Open the training ground and play immediately. [Play RugbyLabs](https://reyesjl.github.io/RugbyLabs/)
+- **Windows PC (64-bit).** Download the Windows ZIP, extract the whole folder, then double-click **RugbyLabs.exe**. Keep `RugbyLabs.pck` beside it. The download includes the Godot runtime. [Download RugbyLabs for Windows](https://github.com/reyesjl/RugbyLabs/releases/download/training-demo-2026-12-03/RugbyLabs-Windows-x64.zip)
+- **From source.** Clone the repository, open `project.godot` in **Godot 4.7.2**, and press **F5**. To host the browser build yourself, extract its ZIP, run `python -m http.server 8000` in that folder, and open `http://localhost:8000`. [Download the browser build](https://github.com/reyesjl/RugbyLabs/releases/download/training-demo-2026-12-03/RugbyLabs-training-demo.zip)
 
-To play from source, clone this repository, open `project.godot` in **Godot 4.7.2**, and press **F5**. The public checkout mounts the training assets and runs the same gameplay scripts as the development checkout. To host the browser download yourself, extract the ZIP and serve the folder over HTTP, for example with `python -m http.server 8000`, then open `http://localhost:8000`.
+For your first run, choose **Game Modes → Practice → Freeplay** and walk up to Coach Tama for a drill. **Game Modes → Tutorial** opens the guided lessons. Play Now is marked *Coming soon* while sevens is being redesigned.
 
-In the training demo, choose **Settings → Music folder** on desktop to use your own MP3s. In the browser, drop MP3 files or a folder of MP3s onto the title screen. Browser tracks stay on your device for that session. The web demo starts with music off until you supply tracks.
+Want your own soundtrack? On desktop, choose **Settings → Music folder**. In the browser, drop MP3 files or a folder of MP3s onto the title screen. They stay on your device for that session.
 
 ## What happens on the pitch
 
