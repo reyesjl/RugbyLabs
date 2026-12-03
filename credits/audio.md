@@ -7,3 +7,21 @@ The player tackle sounds come from EA Sports’ *Rugby 08* for PC. In `Audio/aem
 The shoulder bump uses the first impact layer on its own. The stiff arm uses a 130 ms edit of its first sample with the low thump filtered out.
 
 Coach Tama’s greetings, drill briefings, sideline observations and kick-to-kick stories were written for RugbyLabs and voiced using ElevenLabs Multilingual v2. Retries can play in silence.
+
+## Menu soundtrack
+
+The first twelve recordings follow the jukebox credits in the PC edition of *Rugby 08*. RugbyLabs also includes “College Kids” by Relient K. The recordings and compositions belong to their respective rights holders.
+
+- Expatriate — “The Spaces Between”
+- HushPuppies — “Pale Blue Eyes”
+- Malajube — “Fille à Plumes”
+- Quit Your Day Job — “Freaks Are Out”
+- Snowden — “Anti-Anti”
+- The Bang — “Benny Butler”
+- The Temper Trap — “Sirens”
+- Tokyo Police Club — “Nature Of The Experiment”
+- We Are Wolves — “T.R.O.U.B.L.E.”
+- Howling Bells — “Low Happening”
+- Deep Insight — “Rhythm Of The Beat”
+- Moke — “This Plan”
+- Relient K — “College Kids”
