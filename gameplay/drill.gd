@@ -396,7 +396,9 @@ func restart_attempt(chapter_start := false) -> void:
 		present_tutorial()
 
 func mode_start() -> Vector3:
-	if course.duel != Course.Duel.OFF: return Course.DUEL_GATE + Vector3.BACK + Vector3.LEFT * course.duel_supports * SupportRun.WIDTH * 0.5
+	if course.duel != Course.Duel.OFF:
+		var offset := (course.duel_carrier_slot - course.duel_supports * 0.5) * SupportRun.WIDTH
+		return Course.DUEL_GATE + Vector3.BACK + Vector3.RIGHT * offset
 	if course.line_practice: return course.grid_start()
 	if course.freeplay: return Course.FREEPLAY_START
 	if tutorial.chapter == tutorial.TACKLING:
@@ -526,9 +528,12 @@ func reset_support() -> void:
 	carrier_channel = player.position.x
 	var grid_back := course.grid_rect(course.grid_number).end.y - 0.5 if course.line_practice else INF
 	if course.duel_supports > 0: grid_back = Course.DUEL_GATE.z + 2.0
-	var channels := Vector2(carrier_channel, carrier_channel + count * SupportRun.WIDTH)
+	var carrier_slot := course.duel_carrier_slot if course.duel != Course.Duel.OFF else 0
+	var left_channel := carrier_channel - carrier_slot * SupportRun.WIDTH
+	var channels := Vector2(left_channel, left_channel + count * SupportRun.WIDTH)
 	for i in count:
-		var channel := carrier_channel + (i + 1) * SupportRun.WIDTH
+		var slot := i if i < carrier_slot else i + 1
+		var channel := left_channel + slot * SupportRun.WIDTH
 		supports[i].runner.wear_practice_kit(practice_kit)
 		supports[i].reset(player, channel if course.line_practice or course.duel_supports > 0 or passing_lesson else INF, grid_back, channels)
 	support = supports.front() if count > 0 else null
@@ -945,6 +950,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventJoypadButton:
 			interact = event.device == pad and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_LEFT_STICK]
 		if interact and can_talk_to_coach():
+			course.exchange.reset()
 			PhysicsServer3D.space_set_active(get_world_3d().space, false)
 			$HUD.hide()
 			practice_coach.update_hint(tutorial_uses_pad)
@@ -1244,6 +1250,7 @@ func _physics_process(dt: float) -> void:
 			course.sideline.observe_runner(dt, player.position, velocity.length())
 			course.sideline.observe_ball(dt, ball)
 			watching_miss = course.sideline.watching_miss and ball.position.distance_squared_to(eye) < 36.0
+			course.exchange.return_home_if_idle(dt, watching_miss or (course.coach_move and course.coach_move.is_running()))
 			if watching_miss:
 				course.exchange.turn_toward(ball.position, dt)
 		course.face_practice_player(player.global_position, dt, watching_miss)
@@ -1282,8 +1289,9 @@ func _physics_process(dt: float) -> void:
 			if not tackle_went_out and tackle.ball_on_turf and Pitch.in_attacking_in_goal(tackle.turf_contact):
 				tackle.ball_released = true
 				award_grounded_try(tackle.turf_contact)
-		if course.duel == Course.Duel.LIVE and course.duel_supports == 0 and tackle.ball_released and not was_released and not try_scored:
-			practice_coach.react(practice_coach.Reaction.TACKLED)
+		if course.duel == Course.Duel.LIVE and tackle.ball_released and not was_released and not try_scored:
+			if course.duel_supports == 0: practice_coach.react(practice_coach.Reaction.TACKLED)
+			else: practice_coach.failed_drill(course.duel_supports)
 		if before < tackle.grounded and tackle.time >= tackle.grounded:
 			var hip := player.skeleton.to_global(player.joint_position(player.pelvis))
 			pitch_audio.tackle_ground(Vector3(hip.x, player.global_position.y, hip.z))
@@ -2631,6 +2639,7 @@ func start_turnover_tackle(chaser: Runner, chaser_motion: Vector3, return_motion
 	var runner := kick_winner.athlete
 	var finish := FrontTackle.contact_finish(runner, chaser.global_position, return_motion, square_contacts)
 	tackle = FrontTackle.new(runner, FrontTackle.Role.new(chaser), finish)
+	practice_coach.failed_drill(course.duel_supports)
 	if FrontTackle.advances_front_rotation(finish): square_contacts += 1
 	kick_winner.collision_layer = 0
 	pitch_audio.tackle_hit(runner.global_position + Vector3.UP, (chaser_motion - return_motion).length())

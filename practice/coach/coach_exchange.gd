@@ -6,6 +6,8 @@ enum Stage { IDLE, TRACK, HOLD, STRIKE, FOLLOW }
 const READ_TIME := 0.22
 const JOG_SPEED := 6.2
 const ACCEL := 17.0
+const HOME_WAIT := 8.0
+const HOME_WALK_SPEED := 1.55
 const HAND_REACH := 0.55
 const CHIP_RANGE := 11.0
 const STRIKE_TIME := 5.0 / 15.0
@@ -21,6 +23,8 @@ var right_palm: int
 var boot: int
 var clock := 0.0
 var anchor: Vector3
+var idle_seconds := 0.0
+var walking_home := false
 var catch_time := 0.0
 var gathered: Vector3
 var drop_from: Vector3
@@ -52,11 +56,31 @@ func _init(model: Node3D) -> void:
 
 func reset() -> void:
 	# Keep discovery and story progress until this practice visit ends.
-	if stage != Stage.IDLE: idle()
+	idle_seconds = 0.0
+	if stage != Stage.IDLE or walking_home: idle()
 
 func idle() -> void:
 	stage = Stage.IDLE
+	idle_seconds = 0.0
+	walking_home = false
+	travel_speed = 0.0
 	animator.play(&"Coach/Stand", 0.15)
+
+func return_home_if_idle(dt: float, occupied: bool) -> void:
+	if stage != Stage.IDLE: return
+	if occupied:
+		idle_seconds = 0.0
+		if walking_home: idle()
+		return
+	if coach.position.is_equal_approx(anchor): return
+	idle_seconds += dt
+	if idle_seconds < HOME_WAIT: return
+	walking_home = true
+	approach(anchor, anchor, 0.0, dt, HOME_WALK_SPEED)
+	if coach.position.distance_to(anchor) <= 0.02:
+		coach.position = anchor
+		idle()
+	else: locomotion_pose()
 
 func receive_kick(game, rollout: Vector3) -> void:
 	if game.course.coach_move and game.course.coach_move.is_running(): return
@@ -85,6 +109,7 @@ func receive_kick(game, rollout: Vector3) -> void:
 	var distance := coach.position.distance_to(spot)
 	if distance > maxf(recovery_radius, running_reach(arrival - READ_TIME) + HAND_REACH): return
 	pursuit_deadline = arrival + 3.5
+	walking_home = false
 	stage = Stage.TRACK
 	travel_speed = 0.0
 	clock = 0.0
@@ -113,10 +138,10 @@ func sample_pose(clip: StringName, time: float) -> void:
 func hands() -> Vector3:
 	return rig.to_global(rig.get_bone_global_pose(left_palm).origin.lerp(rig.get_bone_global_pose(right_palm).origin, 0.5))
 
-func approach(spot: Vector3, ball_at: Vector3, time_left: float, dt: float) -> void:
+func approach(spot: Vector3, ball_at: Vector3, time_left: float, dt: float, speed_limit := JOG_SPEED) -> void:
 	var offset := spot - coach.position
 	var distance := offset.length()
-	var desired := minf(JOG_SPEED, distance / maxf(time_left - 0.35, 0.12))
+	var desired := minf(speed_limit, distance / maxf(time_left - 0.35, 0.12))
 	desired = minf(desired, sqrt(2.0 * ACCEL * distance))
 	travel_speed = move_toward(travel_speed, desired, ACCEL * dt)
 	var before := coach.position

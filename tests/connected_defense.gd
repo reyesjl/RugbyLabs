@@ -75,7 +75,7 @@ func test_skip() -> void:
 	game.player.position.z = game.course.DUEL_GATE.z - 0.75
 	game._physics_process(DT)
 	var first := game.course.defense.pressure
-	var receiver := game.supports[1].runner
+	var receiver := game.supports[game.course.duel_carrier_slot + 1].runner
 	game.pass_input(1, true, -1)
 	game.charge_started_usec -= 700000
 	game.pass_input(1, false, -1)

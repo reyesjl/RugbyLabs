@@ -49,6 +49,7 @@ func check_reaction_rotation(game: Drill) -> void:
 	var count := 0
 	var last_rep_spoke := false
 	for rep in 150:
+		coach.voice.stop() # Simulate the previous clip finishing between reps.
 		coach.begin_rep()
 		coach.react(coach.Reaction.TACKLED)
 		check(not (last_rep_spoke and coach.commented), "The next rep after a quip should stay quiet")
@@ -69,6 +70,7 @@ func check_reaction_rotation(game: Drill) -> void:
 		if event not in [coach.Reaction.TRY, coach.Reaction.SKILL_TRY]: eligible.append_array(coach.REPLIES[event])
 		var heard_tries := {}
 		for rep in 240:
+			coach.voice.stop()
 			coach.begin_rep()
 			coach.react(event)
 			if coach.commented: heard_tries[coach.voice.stream] = true
@@ -166,7 +168,7 @@ func check_coach_duel(game: Drill) -> void:
 	keyboard_button(KEY_ESCAPE)
 	check(dialogue.choose_another.has_focus() and dialogue.line.text == "Out of the channel", "Backing out should restore result and focus")
 	choose(dialogue, "Run it again")
-	check(not dialogue.voice.playing, "Retry should start the next rep in silence")
+	check(not dialogue.voice.playing or dialogue.voice.stream != dialogue.active_briefing, "Retry should not replay the briefing")
 	check(not course.coach_whistle.playing, "An immediate retry should clear the previous whistle")
 	check(game.course == course and course.defender == guard and course.duel == course.Duel.READY and guard.position == home, "Retry must reuse the pitch and restore the defender")
 	game.player.position = course.DUEL_GATE + Vector3.FORWARD
@@ -269,6 +271,12 @@ func check_coach_duel(game: Drill) -> void:
 		check(course.duel == course.Duel.READY, "Overload should wait for the carrier at the gate")
 		game.restart_mode()
 		check(game.supports.size() == count and course.dummies.size() == defenders, "Restart changed the selected overload")
+		var start_x := game.player.position.x
+		if count > 1: check(is_equal_approx(start_x, course.DUEL_GATE.x), "Carrier should start in the middle of " + title)
+		var left_count := 0
+		for member in game.supports:
+			if member.runner.position.x < start_x: left_count += 1
+		check(left_count == floori(count * 0.5), "Support runners started on the wrong sides in " + title)
 		game.player.position.z = course.DUEL_GATE.z - 0.5
 		game._physics_process(DT)
 		check(course.duel == course.Duel.LIVE, "Crossing the gate should start the overload")
@@ -285,10 +293,14 @@ func check_coach_duel(game: Drill) -> void:
 			targets.append(member.runner)
 		check(seen.size() == mini(count + defenders, course.PracticeLineup.MODELS.size()), "Lineup repeated a player before using all available appearances")
 		var lineup := course.practice_lineup
-		for receiver in targets:
-			game.pass_input(1, true, -1)
+		var side := -1 if count == 2 else 1
+		var receivers := targets.duplicate()
+		if side < 0: receivers.reverse()
+		for receiver in receivers:
+			if (receiver.position.x - start_x) * side <= 0: continue
+			game.pass_input(side, true, -1)
 			game.charge_started_usec -= 200000
-			game.pass_input(1, false, -1)
+			game.pass_input(side, false, -1)
 			for tick in 130:
 				await physics_frame
 				game._physics_process(DT)
@@ -311,7 +323,7 @@ func check_coach_duel(game: Drill) -> void:
 		check(game.player == game.starting_player, "Retry should give control back to the selected starter after a pass")
 		check(course.practice_lineup == lineup, "Retry should keep the practice lineup")
 		for member in game.supports: check(member.runner in targets, "Retry replaced a support runner")
-		check(course.duel == course.Duel.READY and game.supports.size() == count and not dialogue.voice.playing, "Retry should silently restore the selected overload")
+		check(course.duel == course.Duel.READY and game.supports.size() == count and is_equal_approx(game.player.position.x, start_x), "Retry should restore the selected overload and starting channel")
 		dialogue.quiet_rep = false
 		game.player.position.x = course.duel_half_width + 0.5
 		game._physics_process(DT)

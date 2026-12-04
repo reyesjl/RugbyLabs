@@ -6,7 +6,25 @@ func replay() -> void:
 	game.select_mode(game.tutorial.FREEPLAY)
 	game.set_physics_process(false)
 	var exchange := game.course.exchange
+	exchange.coach.position += Vector3.RIGHT * 7.0
+	var displaced := exchange.coach.position
+	for frame in 420: game._physics_process(DT)
+	if exchange.coach.position != displaced:
+		push_error("Coach left before the idle wait elapsed")
+		quit(1)
+		return
+	for frame in 140: game._physics_process(DT)
+	if not exchange.walking_home or exchange.coach.position.distance_to(displaced) > 2.5:
+		push_error("Coach should be walking back at a relaxed pace")
+		quit(1)
+		return
+	for frame in 360: game._physics_process(DT)
+	if exchange.walking_home or exchange.coach.position != game.course.COACH_SPOT:
+		push_error("Idle coach did not settle back at the freeplay meeting spot")
+		quit(1)
+		return
 	var voice := game.course.sideline
+	voice.progress_path = ""
 	var kinds := [Drill.Runner.Kick.CHIP, Drill.Runner.Kick.GRUBBER, Drill.Runner.Kick.PUNT]
 	var saw_scoop := false
 	for exchange_number in range(1, 9):
@@ -60,70 +78,76 @@ func replay() -> void:
 		push_error("Coach never bent down for the rolling ball")
 		quit(1)
 		return
-	# A fresh visit gets a fresh shuffled deck. Hold the voice busy through
-	# several returns: only one beat may be earned before playback starts.
+	# A nearby runner can hear two complete cycles without kicking at all.
 	var stories := Drill.Course.Sideline.new()
 	exchange.coach.add_child(stories)
 	stories.panel = game.practice_coach
-	game.practice_coach.show()
-	stories.exchange_caught(1)
-	stories.exchange_returned(2)
-	stories.exchange_caught(3)
-	for i in range(4, 9): stories.exchange_returned(i)
-	if stories.narration != [stories.INVITE, stories.INTRO] or stories.beat != 0 or not stories.pending_beat or stories.unheard.size() != 8:
-		push_error("Narration advanced before a clip started or queued extra beats")
-		quit(1)
-		return
-	game.practice_coach.hide()
-	for line: AudioStream in [stories.INVITE, stories.INTRO]:
-		stories.pump_narration()
-		if not stories.playing or stories.stream != line:
-			push_error("The first and third catches must introduce the story")
-			quit(1)
-			return
-		stories.stop()
-	stories.pump_narration()
-	seed(78334)
-	var heard := {}
-	var count := 8
-	var silent_roll := false
-	for story_number in 8:
-		while stories.story < 0 and count < 500:
-			count += 1
-			stories.exchange_returned(count)
-			if stories.story < 0: silent_roll = true
-		var index := stories.story
-		if index < 0 or heard.has(index) or stories.beat != 1 or stories.stream != stories.STORIES[index][0]:
-			push_error("Expected a new three-return story starting at its opening")
-			quit(1)
-			return
-		heard[index] = true
-		for beat in [1, 2]:
-			stories.stop()
-			count += 1
-			stories.exchange_returned(count)
-			if not stories.playing or stories.stream != stories.STORIES[index][beat]:
-				push_error("A follow-up or punchline was skipped or rerolled")
+	var fixture := "user://tama-stories-test-%d.cfg" % OS.get_process_id()
+	stories.progress_path = fixture
+	var previous := -1
+	var nearby := stories.global_position + Vector3.BACK * 10.0
+	for cycle in 2:
+		var heard := {}
+		for n in stories.STORIES.size():
+			for opportunity in 100:
+				# Advance the idle clock without waiting a real minute for each story.
+				stories.observe_runner(60.0, nearby, 2.0)
+				if stories.playing: break
+			var id := stories.story
+			if id < 0 or heard.has(id) or previous == id:
+				push_error("Ambient story failed to start or repeated early")
 				quit(1)
 				return
-		stories.stop()
-		for rest in 2:
-			count += 1
-			stories.exchange_returned(count)
-			if stories.playing or stories.story >= 0:
-				push_error("Expected two quiet returns following each punchline")
-				quit(1)
-				return
-	for i in 20: stories.exchange_returned(count + i + 1)
-	if stories.playing or not stories.unheard.is_empty() or not silent_roll:
-		push_error("Expected silent rolls between stories and silence once the pool is exhausted")
+			heard[id] = true
+			previous = id
+			for part in stories.STORIES[id].size():
+				if not stories.playing or stories.stream != stories.STORIES[id][part]:
+					push_error("A story needed a kick or played a line out of order")
+					quit(1)
+					return
+				if n == 0 and part == 1:
+					stories.reset_observations()
+					stories.panel.show()
+					stories.observe_runner(60.0, nearby, 2.0)
+					if stories.playing or stories.beat != part:
+						push_error("Coach skipped or spoke over an interruption")
+						quit(1)
+						return
+					stories.panel.hide()
+					stories.pump_narration()
+				stories.stop()
+				stories.finished.emit()
+				if part < stories.STORIES[id].size() - 1:
+					stories.observe_runner(1.1, nearby, 2.0)
+		if heard.size() != stories.STORIES.size():
+			push_error("Incomplete story cycle")
+			quit(1)
+			return
+	var reopened := Drill.Course.Sideline.new()
+	exchange.coach.add_child(reopened)
+	reopened.panel = game.practice_coach
+	reopened.load_story_progress(fixture)
+	if reopened.unheard != stories.unheard:
+		push_error("Returning to Freeplay reshuffled the saved deck")
 		quit(1)
 		return
-	stories.reset_observations()
-	if not stories.unheard.is_empty():
-		push_error("Restarting a drill reset the visit's story deck")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(fixture))
+	stories.exchange_returned(4)
+	for attempt in 40:
+		if stories.playing: break
+		stories.exchange_returned(5 + attempt)
+	if not stories.playing or not stories.speaking_story:
+		push_error("Kick-to-kick could not start a story")
 		quit(1)
 		return
+	stories.stop()
+	stories.finished.emit()
+	stories.observe_runner(1.1, nearby, 2.0)
+	if not stories.playing or stories.beat != 1:
+		push_error("A kick-started story waited for another exchange")
+		quit(1)
+		return
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(fixture))
 	voice.stop()
 	game.practice_coach.show()
 	var eye := voice.global_position
@@ -155,8 +179,8 @@ func replay() -> void:
 		quit(1)
 		return
 	game.select_mode(game.tutorial.FREEPLAY)
-	if game.course.exchange.exchanges != 0 or game.course.sideline.unheard.size() != 8:
-		push_error("A new practice visit must start with all eight stories available")
+	if game.course.exchange.exchanges != 0 or game.course.sideline.unheard.is_empty():
+		push_error("A new practice visit must have a story available")
 		quit(1)
 		return
 	for kind: Drill.Runner.Kick in [Drill.Runner.Kick.CHIP, Drill.Runner.Kick.GRUBBER]:

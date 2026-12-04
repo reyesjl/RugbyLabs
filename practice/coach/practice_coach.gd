@@ -219,7 +219,7 @@ func show_drills() -> void:
 
 func primary_pressed() -> void:
 	if page == Page.RESULT:
-		voice.stop()
+		if voice.stream == active_briefing: voice.stop()
 		retry.call(false)
 	else:
 		show_drills()
@@ -247,7 +247,7 @@ func failed_drill(support_count: int) -> void:
 func react(event: Reaction) -> void:
 	if quiet_rep or commented or heard_events.has(event): return
 	heard_events[event] = true
-	if voice.playing and voice.stream == active_briefing: return
+	if voice.playing: return
 	if randf() >= REACTION_CHANCE: return
 	commented = true
 	# Roll for speech once. Then choose how specific the praise should be.

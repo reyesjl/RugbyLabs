@@ -14,6 +14,13 @@ func tick() -> void:
 
 func check_lane(offset: float, facing_passer: bool, expected: String) -> void:
 	game.start_duel(false, 6, 5)
+	# Stage this replay on the left touchline independently of the drill's opening formation.
+	var width := game.SupportRun.WIDTH
+	game.player.position.x = game.course.DUEL_GATE.x - 3.0 * width
+	game.carrier_channel = game.player.position.x
+	var limits := Vector2(game.carrier_channel, game.carrier_channel + 6.0 * width)
+	for i in game.supports.size():
+		game.supports[i].reset(game.player, limits.x + (i + 1) * width, game.course.DUEL_GATE.z + 2.0, limits)
 	game.player.position.z = game.course.DUEL_GATE.z - 0.75
 	await tick()
 	game.begin_pass(1, -1)

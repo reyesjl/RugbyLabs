@@ -68,8 +68,10 @@ var unheard: Array[int] = []
 var story := -1
 var beat := 0
 var quiet_returns := 0
-var pending_beat: AudioStream
-var awaiting_story_return := false
+var story_pause := 0.0
+var ambient_wait := 0.0
+var speaking_story := false
+var progress_path := ""
 var narration: Array[AudioStream] = []
 var speaking_narration := false
 var exchange_kick := false
@@ -93,8 +95,9 @@ var near_boots_time := 0.0
 var stray_at_boots := false
 
 func _ready() -> void:
-	for index in STORIES.size(): unheard.append(index)
-	unheard.shuffle()
+	shuffle_stories()
+	ambient_wait = randf_range(18.0, 32.0)
+	finished.connect(line_finished)
 	unit_size = 18.0
 	volume_db = -8.0
 	max_db = -6.0
@@ -103,7 +106,7 @@ func comment(event: Event) -> void:
 	if event == Event.LAPS:
 		narrate(LINES[Event.LAPS][0])
 		return
-	if awaiting_story_return or pending_beat or not narration.is_empty() or playing or cooldown > 0.0 or panel.voice.playing or panel.visible: return
+	if story >= 0 or not narration.is_empty() or playing or cooldown > 0.0 or panel.voice.playing or panel.visible: return
 	var chance := 0.20 if event == Event.IDLE else CoachDialog.REACTION_CHANCE
 	if randf() >= chance: return
 	stream = panel.draw_cue("sideline_%d" % event, LINES[event])
@@ -113,20 +116,63 @@ func comment(event: Event) -> void:
 func exchange_caught(count: int) -> void:
 	if count == 1: narrate(INVITE)
 	elif count == 3: narrate(INTRO)
-	awaiting_story_return = count >= 4 and quiet_returns == 0 and not unheard.is_empty()
 
 func exchange_returned(count: int) -> void:
-	awaiting_story_return = false
-	if count < 4 or unheard.is_empty(): return
+	if count < 4 or story >= 0: return
 	if quiet_returns > 0:
 		quiet_returns -= 1
 		return
-	if pending_beat: return # A fast exchange earns no extra lines while this one waits.
-	if story < 0:
-		if unheard.size() < STORIES.size() and randf() >= NEXT_STORY_CHANCE: return
-		story = unheard.back()
-	pending_beat = STORIES[story][beat]
+	if count == 4 or randf() < NEXT_STORY_CHANCE: start_story()
+
+func shuffle_stories(previous := -1) -> void:
+	unheard.assign(range(STORIES.size()))
+	unheard.shuffle()
+	if unheard.size() > 1 and unheard.back() == previous:
+		unheard.push_front(unheard.pop_back())
+
+func load_story_progress(path: String) -> void:
+	progress_path = path
+	var config := ConfigFile.new()
+	if config.load(path) != OK: return
+	var deck: Variant = config.get_value("stories", "remaining", [])
+	if not deck is Array or deck.is_empty(): return
+	var checked: Array[int] = []
+	for id in deck:
+		if not id is int or id < 0 or id >= STORIES.size() or id in checked: return
+		checked.append(id)
+	var next_line: int = config.get_value("stories", "next_line", 0)
+	if next_line < 0 or next_line >= STORIES[checked.back()].size(): return
+	unheard = checked
+	beat = next_line
+	# Resume an interrupted story when an opening next arises in freeplay.
+
+func save_story_progress() -> void:
+	if progress_path.is_empty(): return
+	var config := ConfigFile.new()
+	config.set_value("stories", "remaining", unheard)
+	config.set_value("stories", "next_line", beat)
+	config.save(progress_path)
+
+func start_story() -> void:
+	story = unheard.back()
+	save_story_progress()
 	pump_narration()
+
+func line_finished() -> void:
+	if not speaking_story: return
+	speaking_story = false
+	beat += 1
+	if beat < STORIES[story].size():
+		story_pause = randf_range(0.55, 1.0)
+	else:
+		var previous := story
+		unheard.pop_back()
+		if unheard.is_empty(): shuffle_stories(previous)
+		story = -1
+		beat = 0
+		quiet_returns = 2
+		ambient_wait = randf_range(25.0, 40.0)
+	save_story_progress()
 
 func narrate(line: AudioStream) -> void:
 	narration.append(line)
@@ -134,41 +180,21 @@ func narrate(line: AudioStream) -> void:
 
 func pump_narration() -> void:
 	if playing or stream_paused or panel.visible or panel.voice.playing: return
-	speaking_narration = false
-	# Keep the invitation and the promise ahead of the story. Other quips
-	# wait behind a beat earned by a successful return.
-	if pending_beat or awaiting_story_return:
-		var earlier := narration.find_custom(is_story_narration)
-		if earlier >= 0:
-			stream = narration.pop_at(earlier)
-		elif pending_beat:
-			stream = pending_beat
-		else:
-			return
-	elif not narration.is_empty():
+	if not narration.is_empty() and (story < 0 or (beat == 0 and narration.front() in [INVITE, INTRO])):
 		stream = narration.pop_front()
+		speaking_story = false
+	elif story >= 0 and story_pause <= 0.0:
+		stream = STORIES[story][beat]
+		speaking_story = true
 	else:
 		return
 	speaking_narration = true
 	play()
-	if pending_beat and stream == pending_beat and playing:
-		pending_beat = null
-		beat += 1
-		if beat == STORIES[story].size():
-			unheard.pop_back()
-			story = -1
-			beat = 0
-			quiet_returns = 2
 	cooldown = stream.get_length() + 7.0
 
-func is_story_narration(clip: AudioStream) -> bool:
-	if clip in [INVITE, INTRO]: return true
-	for lines: Array in STORIES:
-		if clip in lines: return true
-	return false
-
 func interrupt_for_dialog() -> void:
-	if playing and speaking_narration: narration.push_front(stream)
+	if playing and speaking_narration and not speaking_story: narration.push_front(stream)
+	speaking_story = false
 	speaking_narration = false
 	stop()
 
@@ -177,8 +203,8 @@ func reset_observations() -> void:
 	interrupt_for_dialog()
 	for index in range(narration.size() - 1, -1, -1):
 		var line := narration[index]
-		if not is_story_narration(line): narration.remove_at(index)
-	awaiting_story_return = false
+		if line not in [INVITE, INTRO]: narration.remove_at(index)
+	ambient_wait = randf_range(18.0, 32.0)
 	exchange_kick = false
 	watching_miss = false
 	still_time = 0.0
@@ -195,10 +221,16 @@ func reset_observations() -> void:
 	stray_at_boots = false
 
 func observe_runner(dt: float, at: Vector3, speed: float) -> void:
+	story_pause = maxf(0.0, story_pause - dt)
 	pump_narration()
 	cooldown = maxf(0.0, cooldown - dt)
 	var radius := Vector2(at.x - global_position.x, at.z - global_position.z)
 	var distance := radius.length()
+	if distance <= 18.0 and story < 0 and not playing and not panel.visible and not panel.voice.playing and cooldown <= 0.0:
+		ambient_wait -= dt
+		if ambient_wait <= 0.0:
+			ambient_wait = randf_range(12.0, 22.0)
+			if randf() < NEXT_STORY_CHANCE: start_story()
 	if distance < 3.0 and speed >= Runner.SPRINT_TUCK_ENTER and not sprint_pass:
 		sprint_pass = true
 		comment(Event.SPRINT)

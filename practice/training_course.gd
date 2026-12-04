@@ -24,6 +24,8 @@ const DUEL_HALF_WIDTH := 4.0
 enum Duel { OFF, READY, LIVE }
 var duel := Duel.OFF
 var duel_supports := 0
+var duel_carrier_slot: int:
+	get: return floori(duel_supports * 0.5)
 var duel_half_width: float:
 	get: return DUEL_HALF_WIDTH if duel_supports == 0 else (duel_supports + 1) * CHANNEL_WIDTH * 0.5 + 1.0
 var coach_move: Tween
@@ -121,6 +123,7 @@ func spawn_coach() -> void:
 	sideline = Sideline.new()
 	sideline.position = coach_whistle.position
 	coach.add_child(sideline)
+	sideline.load_story_progress("user://tama_stories.cfg")
 	coach_look = CoachLook.new()
 	coach_look.coach = coach
 	CharacterMotion.skeleton_of(coach).add_child(coach_look)
@@ -137,7 +140,7 @@ func spawn_coach() -> void:
 	exchange = CoachExchange.new(coach)
 
 func face_practice_player(at: Vector3, dt: float, watching_miss := false) -> void:
-	var idle_stance := exchange.stage == exchange.Stage.IDLE and not (coach_move and coach_move.is_running())
+	var idle_stance := exchange.stage == exchange.Stage.IDLE and not exchange.walking_home and not (coach_move and coach_move.is_running())
 	coach_look.face_player(at, dt, idle_stance and not watching_miss)
 
 func set_grid(number: int) -> void:
