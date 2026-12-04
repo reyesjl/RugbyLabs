@@ -1,13 +1,11 @@
 extends TextureRect
 
 const PHOTOS: Array[Texture2D] = [
-	preload("res://assets/menu/rugby.jpg"),
-	preload("res://assets/menu/rugby_times.jpg"),
-	preload("res://assets/menu/crusaders_try.jpg"),
-	preload("res://assets/menu/rugby_tackle.jpg"),
-	preload("res://assets/menu/england_teammates.jpg"),
-	preload("res://assets/menu/lions_huddle.jpg"),
-	preload("res://assets/menu/all_blacks_trophies.jpg"),
+	preload("res://assets/menu/ireland_scrum.webp"),
+	preload("res://assets/menu/england_wales_lineout.webp"),
+	preload("res://assets/menu/springboks_scrum.webp"),
+	preload("res://assets/menu/all_blacks_trophies.webp"),
+	preload("res://assets/menu/ireland_lineup.webp"),
 ]
 const HOLD_SECONDS := 10.0
 const FADE_SECONDS := 1.5
@@ -17,7 +15,7 @@ var remaining: Array[Texture2D] = []
 var elapsed := 0.0
 
 func _ready() -> void:
-	texture = PHOTOS.front() # The original Irish scrum opens each session.
+	texture = PHOTOS.front() # The Irish scrum opens each session.
 	remaining.assign(PHOTOS.slice(1))
 	remaining.shuffle()
 	visibility_changed.connect(func(): set_process(is_visible_in_tree()))

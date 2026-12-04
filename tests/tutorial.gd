@@ -269,14 +269,26 @@ func check_coach_duel(game: Drill) -> void:
 		check(dialogue.voice.playing and dialogue.voice.stream == briefing, "Wrong coach briefing for " + title)
 		check(game.supports.size() == count and course.dummies.size() == defenders and course.poles.size() == 6, "Wrong players or poles for " + title)
 		check(course.duel == course.Duel.READY, "Overload should wait for the carrier at the gate")
+		var starters := {}
+		seed(70253 + count)
+		for rep in 48:
+			var slot := course.duel_carrier_slot
+			var first_slot := 2 if count == 6 else 0
+			var last_slot := first_slot + 2 if count > 1 else 0
+			check(slot >= first_slot and slot <= last_slot, "Starter outside allowed channels in " + title)
+			check(game.player == course.duel_attackers[slot] and game.phase == game.Phase.CARRY, "Wrong player has the opening ball in " + title)
+			check(is_equal_approx(game.player.position.x, course.DUEL_GATE.x + (slot - count * 0.5) * course.CHANNEL_WIDTH), "Wrong starting position in " + title)
+			starters[game.player] = true
+			if starters.size() == last_slot - first_slot + 1: break
+			game.restart_mode()
+		check(starters.size() == (3 if count > 1 else 1), "Eligible attackers did not all start in " + title)
 		game.restart_mode()
 		check(game.supports.size() == count and course.dummies.size() == defenders, "Restart changed the selected overload")
 		var start_x := game.player.position.x
-		if count > 1: check(is_equal_approx(start_x, course.DUEL_GATE.x), "Carrier should start in the middle of " + title)
 		var left_count := 0
 		for member in game.supports:
 			if member.runner.position.x < start_x: left_count += 1
-		check(left_count == floori(count * 0.5), "Support runners started on the wrong sides in " + title)
+		check(left_count == course.duel_carrier_slot, "Support runners started on the wrong sides in " + title)
 		game.player.position.z = course.DUEL_GATE.z - 0.5
 		game._physics_process(DT)
 		check(course.duel == course.Duel.LIVE, "Crossing the gate should start the overload")
@@ -288,12 +300,15 @@ func check_coach_duel(game: Drill) -> void:
 			seen[path] = true
 		for member in game.supports:
 			var path := member.runner.athlete_scene.resource_path
-			check(path in course.PracticeLineup.MODELS, "Unexpected support model")
-			seen[path] = true
+			if member.runner != game.starting_player:
+				check(path in course.PracticeLineup.MODELS, "Unexpected support model")
+				seen[path] = true
 			targets.append(member.runner)
+		if game.player != game.starting_player: seen[game.player.athlete_scene.resource_path] = true
 		check(seen.size() == mini(count + defenders, course.PracticeLineup.MODELS.size()), "Lineup repeated a player before using all available appearances")
 		var lineup := course.practice_lineup
-		var side := -1 if count == 2 else 1
+		var side := -1 if count == 2 and left_count > 0 else 1
+		var attackers := course.duel_attackers.duplicate()
 		var receivers := targets.duplicate()
 		if side < 0: receivers.reverse()
 		for receiver in receivers:
@@ -320,10 +335,10 @@ func check_coach_duel(game: Drill) -> void:
 			check(dialogue.visible and dialogue.line.text == "Try scored", "The outside receiver should be able to ground the ball")
 			check(not dialogue.heard_events.has(failure), "Scoring offered failure feedback for " + title)
 		choose(dialogue, "Run it again")
-		check(game.player == game.starting_player, "Retry should give control back to the selected starter after a pass")
+		check(game.player == attackers[course.duel_carrier_slot], "Retry should give the ball to the selected channel after a pass")
 		check(course.practice_lineup == lineup, "Retry should keep the practice lineup")
-		for member in game.supports: check(member.runner in targets, "Retry replaced a support runner")
-		check(course.duel == course.Duel.READY and game.supports.size() == count and is_equal_approx(game.player.position.x, start_x), "Retry should restore the selected overload and starting channel")
+		for member in game.supports: check(member.runner in attackers and member.runner != game.player, "Retry replaced a runner or duplicated the carrier")
+		check(course.duel == course.Duel.READY and game.supports.size() == count and game.player.position.is_equal_approx(game.mode_start()), "Retry should restore the selected overload in the new starting channel")
 		dialogue.quiet_rep = false
 		game.player.position.x = course.duel_half_width + 0.5
 		game._physics_process(DT)
@@ -334,7 +349,7 @@ func check_coach_duel(game: Drill) -> void:
 
 func check_slideshow(menu: Control) -> void:
 	var slides = menu.get_node("Wallpaper")
-	check(slides.texture == preload("res://assets/menu/rugby.jpg"), "Menu did not open on the original Irish scrum")
+	check(slides.texture == preload("res://assets/menu/ireland_scrum.webp"), "Menu did not open on the Irish scrum")
 	for cycle in 3:
 		var seen := {}
 		for i in slides.PHOTOS.size():

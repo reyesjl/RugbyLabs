@@ -179,7 +179,8 @@ func narrate(line: AudioStream) -> void:
 	pump_narration()
 
 func pump_narration() -> void:
-	if playing or stream_paused or panel.visible or panel.voice.playing: return
+	# A clip can stop reporting playback one physics tick before finished advances the story.
+	if speaking_story or playing or stream_paused or panel.visible or panel.voice.playing: return
 	if not narration.is_empty() and (story < 0 or (beat == 0 and narration.front() in [INVITE, INTRO])):
 		stream = narration.pop_front()
 		speaking_story = false

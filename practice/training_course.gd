@@ -10,6 +10,7 @@ const Physics = preload("res://gameplay/field/training_physics.gd")
 const Dummy = preload("res://practice/equipment/playground_dummy.gd")
 const GateDefender = preload("res://gameplay/defense/gate_defender.gd")
 const CharacterMotion = preload("res://gameplay/characters/character_motion.gd")
+const Runner = preload("res://gameplay/characters/player.gd")
 const PracticeLineup = preload("res://gameplay/characters/practice_lineup.gd")
 var practice_lineup: PracticeLineup
 const COACH_MODEL_PATH := "res://assets/characters/coach_tama.tscn"
@@ -24,8 +25,9 @@ const DUEL_HALF_WIDTH := 4.0
 enum Duel { OFF, READY, LIVE }
 var duel := Duel.OFF
 var duel_supports := 0
-var duel_carrier_slot: int:
-	get: return floori(duel_supports * 0.5)
+var duel_carrier_slot := 0
+# Left-to-right starting lineup for this drill, retained across passes and retries.
+var duel_attackers: Array[Runner] = []
 var duel_half_width: float:
 	get: return DUEL_HALF_WIDTH if duel_supports == 0 else (duel_supports + 1) * CHANNEL_WIDTH * 0.5 + 1.0
 var coach_move: Tween
@@ -188,6 +190,8 @@ func spawn_defender(at: Vector3, slot := -1) -> void:
 func set_up_duel(briefing := false, support_runners := 0, defenders := 1) -> void:
 	if not freeplay: return
 	if duel != Duel.OFF and (briefing or duel_supports != support_runners or dummies.size() != defenders): clear_duel()
+	var middle := floori(support_runners * 0.5)
+	duel_carrier_slot = middle + randi_range(-1, 1) if support_runners in [2, 6] else middle
 	if duel == Duel.OFF:
 		duel_supports = support_runners
 		practice_lineup = PracticeLineup.new(defenders, support_runners)
@@ -229,6 +233,8 @@ func clear_duel() -> void:
 	if duel == Duel.OFF: return
 	duel = Duel.OFF
 	duel_supports = 0
+	duel_carrier_slot = 0
+	duel_attackers.clear()
 	practice_lineup = null
 	defense.clear()
 	defense = preload("res://gameplay/defense/defensive_line.gd").new()

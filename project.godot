@@ -6,9 +6,11 @@ run/main_scene="res://runtime/start.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [display]
-window/size/viewport_width=1152
+window/size/viewport_width=1280
 window/size/viewport_height=720
+window/size/mode.windows=2
 window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

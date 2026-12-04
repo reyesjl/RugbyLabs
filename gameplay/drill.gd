@@ -504,10 +504,7 @@ func add_runner_capsule(runner: Runner) -> void:
 	runner.collision_mask = Physics.Layer.BAG | Physics.Layer.DUMMY
 	Physics.collider(runner, runner_capsule, Vector3.UP * 0.9)
 
-func reset_support() -> void:
-	down_line.clear()
-	var practice_kit := tutorial.chapter < 0 and not sevens
-	player.wear_practice_kit(practice_kit)
+func prepare_attackers() -> void:
 	var passing_lesson := tutorial.chapter == tutorial.PASSING
 	var count := tutorial.PASSES_EACH_WAY if passing_lesson else course.support_count()
 	if tutorial.chapter == tutorial.KICKING: count = 1
@@ -525,6 +522,18 @@ func reset_support() -> void:
 		add_child(member.runner)
 		add_runner_capsule(member.runner)
 		supports.append(member)
+	if course.duel == Course.Duel.OFF: return
+	if course.duel_attackers.is_empty():
+		for member in supports: course.duel_attackers.append(member.runner)
+		course.duel_attackers.insert(floori(count * 0.5), starting_player)
+	player = course.duel_attackers[course.duel_carrier_slot]
+
+func reset_support() -> void:
+	down_line.clear()
+	var practice_kit := tutorial.chapter < 0 and not sevens
+	player.wear_practice_kit(practice_kit)
+	var count := supports.size()
+	var passing_lesson := tutorial.chapter == tutorial.PASSING
 	carrier_channel = player.position.x
 	var grid_back := course.grid_rect(course.grid_number).end.y - 0.5 if course.line_practice else INF
 	if course.duel_supports > 0: grid_back = Course.DUEL_GATE.z + 2.0
@@ -533,6 +542,7 @@ func reset_support() -> void:
 	var channels := Vector2(left_channel, left_channel + count * SupportRun.WIDTH)
 	for i in count:
 		var slot := i if i < carrier_slot else i + 1
+		if course.duel != Course.Duel.OFF: supports[i].runner = course.duel_attackers[slot]
 		var channel := left_channel + slot * SupportRun.WIDTH
 		supports[i].runner.wear_practice_kit(practice_kit)
 		supports[i].reset(player, channel if course.line_practice or course.duel_supports > 0 or passing_lesson else INF, grid_back, channels)
@@ -616,12 +626,9 @@ func reset_drill(start := Vector3.ZERO, reset_equipment := true) -> void:
 	loose_diver = null
 	tackle = null
 	fend_age = INF
-	player.leap_time = -1.0
 	loose_y_device = -2
 	toe_cooldown = 0.0
 	toe_reach = 0.0
-	player.skeleton.reset_bone_poses()
-	clear_carrier_controls()
 	try_scored = false
 	goal_pending = false
 	$HUD/Result.text = ""
@@ -630,6 +637,10 @@ func reset_drill(start := Vector3.ZERO, reset_equipment := true) -> void:
 	else:
 		course.reset_defenders()
 		course.report_progress()
+	prepare_attackers()
+	player.leap_time = -1.0
+	player.skeleton.reset_bone_poses()
+	clear_carrier_controls()
 	for guard in course.dummies:
 		guard.athlete.stamina = 1.0
 	camera_roll = 0.0
