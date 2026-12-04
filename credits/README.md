@@ -37,7 +37,7 @@ The menu starts each session with a shuffled 13-song soundtrack featuring the 12
 | Kicking and regathering | Chip over a shoulder, grubber along the grass, punt for territory or strike a drop goal. The kick can travel across your line of running. A grubber can roll end over end or catch its nose and pop up as it slows. Chase the actual ball, scoop it off the bounce, or carry your momentum into a timed high catch. |
 | Contact | The game reads approach angle, reach and relative movement to choose a tackle. A chaser commits to a dive and can miss. With a timed fend or front bump, a shared contact pose carries the initial hit into a Godot ragdoll. A sidestep can send a committed defender the wrong way. |
 | Team defense | A point defender tracks the carrier. Their neighbours protect the next channels and can take over as the ball moves. A defender with outside cover can press the receiver while the pass is airborne. A beaten line turns to chase, and an interception reverses possession. |
-| Practice | Coach Tama sets up 1 v 1, 2 v 1, 3 v 2 and 7 v 5. He has original situational lines recorded with ElevenLabs. Kick him a catchable ball between drills and he’ll play kick-to-kick with you. |
+| Practice | Coach Tama sets up 1 v 1, 2 v 1, 3 v 2 and 7 v 5. He has original situational lines recorded with ElevenLabs. In Freeplay he’ll play kick-to-kick or tell you a story while you warm up nearby. He remembers which stories you’ve heard and walks back to his usual spot after an exchange. |
 
 ## How it was built
 
