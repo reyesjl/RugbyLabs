@@ -28,6 +28,20 @@ For a ball moving from left to right, test a lateral carry, a dummy and cutback,
 
 The training course selects the line policy when the coach sets up the drill. The line assigns marks and cover targets, while individual defenders retain their footwork and contact decisions. The passing read allows a jam toward an inside catch only when the marker has time and outside cover. [Line implementation](../gameplay/defense/connected_defense.gd) · [Defensive replays](../tests/connected_defense.gd)
 
+## Playing the seam and the try line
+
+Line up on the seam in the coach’s 3 v 2 and carry straight. The point defender can take one shoulder while the neighbour closes the other. Repeat with an outside runner and drift across the seam. Watch whether the outside defender stays with that runner. In the 7 v 5, try straightening for a stride before releasing the skip. The opening comes from the defender spending time moving inward. The helper can also arrive just after a wrap begins and join the existing tackle. [Seam decision](../gameplay/defense/connected_defense.gd) · [Tackle pairing](../gameplay/contact/front_tackle.gd)
+
+Under the posts, the game compares the timing of upright contact, diving arm contact and grounding in-goal within the same physics tick. If the defender arrives first, the tackle continues and can still produce a try when the carrier slides over and grounds. A late fingertip brush from behind can turn into a stumble. A wrist catching the thigh can complete the wrap. [Contact sweep](../gameplay/contact/dive_contact.gd) · [Under-posts replay test](../tests/chase_grounding.gd)
+
+## Proposed attacking experiment
+
+In a 3 v 2, drift toward the first defender with both teammates on the same side. If the second defender steps in, the outside runner is already useful holding width. If the defenders separate and leave a reachable inside shoulder, one runner can show a straight stride and cut through it. World Rugby asks runners to read gaps and defenders’ alignment, keep watching as the defence changes, and preserve width and depth in support. [Recognising and attacking space](https://passport.world.rugby/coaching/key-factor-analysis/running/running-in-attack-recognising-and-attacking-space/)
+
+The current down line only considers the adjacent runner. For a first experiment, consider the first two *legal pass options* on each side and choose at most one runner across the whole line. Use the actual pass flight to predict a catch point and then the runner’s first stride beyond it. At five metres the adjacent pass takes about 0.53 seconds, and the skip takes 0.78 seconds. A good offer lets the runner meet the ball legally in stride and attack the shoulder before cover arrives. Give the adjacent runner the offer when both reads are equally good. [Down-line read](../gameplay/attack/down_line.gd) · [Support movement](../gameplay/attack/support_run.gd) · [Pass targeting and flight](../gameplay/ball/passing.gd)
+
+Cancel a closing gap while the runner is showing the first stride. Once the pass is on its way, honour the catch the passer aimed at. Everyone else keeps their channel and depth, including the third player out, who reads again when possession moves. The first comparison should be the same mirrored draw-and-skip with scanning on and off. Record who offered, who actually received, whether the outside pass stayed available, and whether the other runners retained depth.
+
 ## Turnover chase in coach drills
 
 When a defender gathers a pass or kick, the ball stays with the interceptor as they turn back toward the entry gate. In a team drill, one former attacker closes the carrier, the others recover into cover, and the interceptor’s teammates run in support. A tackle by the user or a teammate ends the rep on grounding. Reaching the return target ends an uncontested rep. The solo drill keeps its three-second chase window.
