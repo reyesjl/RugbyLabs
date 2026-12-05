@@ -87,7 +87,7 @@ func form_teams(game, team: int, mark: Vector3) -> void:
 func start_live(game) -> void:
 	stage = Stage.LIVE
 	elapsed = 0.0
-	game.get_node("HUD/Result").text = ""
+	game.last_play_result = ""
 	if attack == 1: organisation.reset(game)
 	caption = ""
 	update_hud(game)
@@ -153,7 +153,7 @@ func after_tackle(game) -> void:
 		# A tackle with available support leaves the ball live after the clock expires.
 		form_teams(game, attack, Vector3(mark.x, 0, clampf(mark.z, -49, 49)))
 		start_live(game)
-		game.get_node("HUD/Result").text = "Ball recycled"
+		game.last_play_result = "Ball recycled"
 
 func drop_goal(game) -> void:
 	if stage != Stage.LIVE: return
@@ -278,4 +278,4 @@ func update_hud(game) -> void:
 			detail = "Defend   ·   LB switch   LT jockey   A dive" if game.tutorial_uses_pad else "Defend   ·   Tab switch   Q jockey   T dive"
 		else:
 			detail = "Reds in possession"
-	game.get_node("HUD/CourseProgress").text = headline + "\n" + detail
+	game.set_course_progress(headline + "\n" + detail)

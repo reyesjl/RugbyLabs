@@ -21,16 +21,35 @@ const REACTION_CHANCE := 0.45
 enum Reaction {
 	CHANNEL, TACKLED, TURNOVER, TRY, SKILL_TRY, STEP_TRY, TRUCK_TRY, FEND_TRY,
 	DRAW_AND_PASS_FAILURE, WORK_THE_OVERLAP_FAILURE, FIND_THE_SPACE_FAILURE,
+	DRAW_AND_PASS_NO_PASS, WORK_THE_OVERLAP_NO_PASS,
+	FIND_THE_SPACE_CROWD, FIND_THE_SPACE_DRIFT, FIND_THE_SPACE_TRAFFIC,
 }
 const FAILURE_BY_SUPPORT_COUNT := {
 	1: Reaction.DRAW_AND_PASS_FAILURE,
-	2: Reaction.WORK_THE_OVERLAP_FAILURE,
 	6: Reaction.FIND_THE_SPACE_FAILURE,
+}
+enum TackleRead { OTHER, NO_PASS, EARLY_PASS, CROWD, DRIFT, BACK_IN_TRAFFIC }
+const SEVEN_ON_FIVE_REACTIONS := {
+	TackleRead.CROWD: Reaction.FIND_THE_SPACE_CROWD,
+	TackleRead.DRIFT: Reaction.FIND_THE_SPACE_DRIFT,
+	TackleRead.BACK_IN_TRAFFIC: Reaction.FIND_THE_SPACE_TRAFFIC,
+}
+const NO_PASS_TACKLE_BY_SUPPORT_COUNT := {
+	1: Reaction.DRAW_AND_PASS_NO_PASS,
+	2: Reaction.WORK_THE_OVERLAP_NO_PASS,
 }
 const REPLIES := {
 	Reaction.DRAW_AND_PASS_FAILURE: [preload("res://assets/audio/coach/draw_and_pass_failure.mp3")],
+	Reaction.DRAW_AND_PASS_NO_PASS: [
+		preload("res://assets/audio/coach/draw_and_pass_failure.mp3"),
+		preload("res://assets/audio/coach/draw_and_pass_no_pass.mp3"),
+	],
 	Reaction.WORK_THE_OVERLAP_FAILURE: [preload("res://assets/audio/coach/work_the_overlap_failure.mp3")],
+	Reaction.WORK_THE_OVERLAP_NO_PASS: [preload("res://assets/audio/coach/work_the_overlap_no_pass.mp3")],
 	Reaction.FIND_THE_SPACE_FAILURE: [preload("res://assets/audio/coach/find_the_space_failure.mp3")],
+	Reaction.FIND_THE_SPACE_CROWD: [preload("res://assets/audio/coach/find_the_space_crowd.mp3")],
+	Reaction.FIND_THE_SPACE_DRIFT: [preload("res://assets/audio/coach/find_the_space_drift.mp3")],
+	Reaction.FIND_THE_SPACE_TRAFFIC: [preload("res://assets/audio/coach/find_the_space_traffic.mp3")],
 	Reaction.CHANNEL: [
 		preload("res://assets/audio/coach/channel_wing.mp3"),
 		preload("res://assets/audio/coach/channel_cricket.mp3"),
@@ -75,7 +94,6 @@ enum Page { GREETING, DRILLS, RESULT }
 
 var greeting_text := ""
 var previous_greeting: AudioStream
-var active_briefing: AudioStream
 var page := Page.GREETING
 var result_text := ""
 var speaker := Label.new()
@@ -92,23 +110,19 @@ var voice := AudioStreamPlayer.new()
 
 func _ready() -> void:
 	theme = preload("res://ui/training_ui.tres")
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color(0.04, 0.04, 0.04, 0.94)
-	panel.content_margin_left = 24
-	panel.content_margin_right = 24
-	panel.content_margin_top = 16
-	panel.content_margin_bottom = 16
-	add_theme_stylebox_override("panel", panel)
+	theme_type_variation = &"FieldPanel"
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
 	offset_bottom = -36
 	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 8)
 	add_child(rows)
 	speaker.modulate = Color("#ffcf56")
 	rows.add_child(speaker)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	line.custom_minimum_size.x = 350
+	get_viewport().size_changed.connect(fit_panel)
+	fit_panel()
 	rows.add_child(line)
 	add_action(rows, primary)
 	primary.pressed.connect(primary_pressed)
@@ -139,6 +153,10 @@ func _ready() -> void:
 	voice.volume_db = -7.0
 	hide()
 
+func fit_panel() -> void:
+	line.custom_minimum_size.x = clampf(get_viewport_rect().size.x - 64.0, 120.0, 420.0)
+	reset_size()
+
 func add_action(parent: Control, button: Button) -> void:
 	button.theme_type_variation = &"DialogAction"
 	button.custom_minimum_size.y = 44
@@ -154,6 +172,8 @@ func add_drill(title: String, briefing: String, start: Callable, briefing_voice:
 	option.text = title
 	option.accessibility_description = briefing
 	add_action(drills, option)
+	option.theme_type_variation = &"DrillOption"
+	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	option.focus_entered.connect(func():
 		line.text = briefing
 		accept_label.text = "Start drill"
@@ -166,7 +186,6 @@ func add_drill(title: String, briefing: String, start: Callable, briefing_voice:
 func start_drill(option: Button, start: Callable, briefing_voice: AudioStream) -> void:
 	last_drill = option
 	retry = start
-	active_briefing = briefing_voice
 	if briefing_voice: play_voice(briefing_voice)
 	else: voice.stop()
 	start.call(true)
@@ -199,6 +218,7 @@ func open_replies(result: String) -> void:
 func show_replies() -> void:
 	page = Page.GREETING if result_text.is_empty() else Page.RESULT
 	drills.hide()
+	line.custom_minimum_size.y = 0
 	primary.show()
 	choose_another.visible = page == Page.RESULT
 	line.text = greeting_text if page == Page.GREETING else result_text
@@ -213,13 +233,13 @@ func show_drills() -> void:
 	primary.hide()
 	choose_another.hide()
 	drills.show()
+	line.custom_minimum_size.y = line.get_line_height() * 2 + line.get_theme_constant("line_spacing")
 	done.text = "Back"
 	last_drill.grab_focus()
 	reset_size()
 
 func primary_pressed() -> void:
 	if page == Page.RESULT:
-		if voice.stream == active_briefing: voice.stop()
 		retry.call(false)
 	else:
 		show_drills()
@@ -240,8 +260,14 @@ func begin_rep() -> void:
 	commented = false
 	heard_events.clear()
 
-func failed_drill(support_count: int) -> void:
-	if FAILURE_BY_SUPPORT_COUNT.has(support_count):
+func failed_drill(support_count: int, read := TackleRead.OTHER) -> void:
+	if support_count == 6 and SEVEN_ON_FIVE_REACTIONS.has(read):
+		react(SEVEN_ON_FIVE_REACTIONS[read])
+	elif read == TackleRead.EARLY_PASS and support_count == 2:
+		react(Reaction.WORK_THE_OVERLAP_FAILURE)
+	elif read == TackleRead.NO_PASS and NO_PASS_TACKLE_BY_SUPPORT_COUNT.has(support_count):
+		react(NO_PASS_TACKLE_BY_SUPPORT_COUNT[support_count])
+	elif FAILURE_BY_SUPPORT_COUNT.has(support_count):
 		react(FAILURE_BY_SUPPORT_COUNT[support_count])
 
 func react(event: Reaction) -> void:

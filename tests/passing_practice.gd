@@ -138,7 +138,7 @@ func check_chase_lane() -> void:
 		if game.tackle: check(game.tackle.carrier.mirrored == (side < 0), "Side tackle used the far shoulder")
 		await finish_directional_tackle(Drill.FrontTackle.Finish.SIDE)
 	await cross_exit()
-	check(game.course.chase_lane and game.get_node("HUD/Result").text == "Line break complete", "Chase lane did not repeat on success")
+	check(game.course.chase_lane and game.last_play_result == "Line break complete", "Chase lane did not repeat on success")
 
 # Start square at the normal lane entry; bend the run only after drawing the defender.
 func check_diagonal_approach() -> void:
@@ -369,6 +369,10 @@ func replay() -> void:
 	GridFixture.start(game, 0, true)
 	var course := game.course
 	check(course.chase_lane, "Circuit must start with 1 v 1")
+	game.player.position = course.grid_start() + Vector3.BACK * 8.0
+	check(not game.check_grid_boundary(), "Backing up within the extended grid should keep the attempt live")
+	game.player.position.z += 0.1
+	check(game.check_grid_boundary() and game.player.position == course.grid_start(), "Crossing the new rear boundary should reset the attempt")
 	await cross_exit()
 	for stage in range(1, course.GRID_COUNT):
 		check(course.grid_number == stage and course.dummies.size() == stage and game.supports.size() == stage, "Incorrect numbers for grid %d" % stage)
@@ -401,7 +405,7 @@ func replay() -> void:
 		check(game.player.position == course.grid_start() and course.grid_number == stage, "Touch did not retry the grid")
 		await cross_exit()
 	check(course.chase_lane and game.supports.is_empty() and course.dummies.size() == 1, "Finishing 4 v 3 did not rearm the circuit")
-	check(game.get_node("HUD/Result").text == "Circuit complete", "Missing circuit completion feedback")
+	check(game.last_play_result == "Circuit complete", "Missing circuit completion feedback")
 	game.select_mode(0)
 	check(game.supports.is_empty() and game.course.dummies.size() == 4 and game.course.cover_defense and not game.course.line_practice, "Tutorial retained grid players")
 	game.free()

@@ -76,16 +76,20 @@ func reach_for_ball(player: Runner, local: Vector3, dt: float) -> bool:
 	var distance := local.slide(Vector3.UP).length()
 	var in_front := 1.0 - smoothstep(0.13, 0.42, local.z)
 	var approach := (1.0 - smoothstep(0.80, 1.46, distance)) * in_front
-	var grounded := ball.landed and ball.position.y < 0.29 and absf(ball.linear_velocity.y) < 1.15
+	var grounded := ball.rolling_on_turf()
 	var turn_interest := smoothstep(0.40, 1.0, local.y) * (1.0 - smoothstep(0.85, 2.1, distance))
 	var relative_travel := player.global_basis.inverse() * (ball.linear_velocity - player.last_motion)
 	var lead := (relative_travel * 0.06).limit_length(0.18)
-	player.turn_to_receive(local + lead, turn_interest, dt)
-	if not grounded:
-		player.prepare_air_catch(ball.global_position, ball.linear_velocity)
-		approach = (1.0 - smoothstep(0.80, 1.46, distance)) * player.air_reach_weight(local)
-	else:
+	var shoulder_read := player.incoming_over_shoulder(ball, local) if phase == Phase.KICK_CHASE else 0.0
+	if grounded:
 		player.receive_clip = &""
+	else:
+		player.prepare_air_catch(ball.global_position, ball.linear_velocity)
+	var interest := 0.0 if grounded else player.gathering_interest(ball)
+	turn_interest = maxf(turn_interest, interest)
+	player.turn_to_receive(local + lead, turn_interest, dt, shoulder_read)
+	if not grounded:
+		approach = maxf(1.0 - smoothstep(0.80, 1.46, distance), interest) * player.air_reach_weight(local)
 	if grounded and player.last_motion.length() > 0.8:
 		# Start sinking one stride out, then stay on that hand through the lift.
 		var reach_ahead := clampf(player.last_motion.length() * 0.25, 0.35, 1.4)
@@ -105,8 +109,12 @@ func reach_for_ball(player: Runner, local: Vector3, dt: float) -> bool:
 	if approach <= 0.0:
 		return false
 	# Present the hands early and let the spinning ball come into the open grip.
+	var reach_height := player.ball_socket.position.y + 0.48
+	if not grounded and phase == Phase.KICK_CHASE and ball.linear_velocity.y < 0.0 and absf(player.catch_turn) > 0.15:
+		var eye := player.to_local(player.skeleton.to_global(player.joint_position(player.head)))
+		reach_height = lerpf(reach_height, maxf(reach_height, eye.y), smoothstep(0.15, 0.55, absf(player.catch_turn)))
 	var target := local
-	target.y = minf(target.y, player.ball_socket.position.y + 0.48)
+	target.y = minf(local.y, reach_height)
 	var gap := local.distance_to(target)
 	var weight := approach * (1.0 - smoothstep(0.03, 0.88, gap))
 	if weight <= 0.0:
@@ -115,8 +123,9 @@ func reach_for_ball(player: Runner, local: Vector3, dt: float) -> bool:
 	if scoop_side != 0:
 		touch = player.scoop_with_hand(player.to_global(target), ball.global_basis, scoop_side, weight)
 	else:
-		touch = player.receive_with_hands(player.to_global(target), ball.global_basis, weight, not grounded)
-	return touch and gap <= 0.025
+		touch = player.receive_with_hands(player.to_global(target), ball.global_basis, weight, not grounded, false, 0.015)
+	var cradled := player.gathering_contact(ball, absf(local.x) > 0.25, scoop_side)
+	return (touch and gap <= 0.04) or cradled
 
 func advance_secure(player: Runner, dt: float, movement: Vector3, queued_action: bool) -> bool:
 	var duration := 0.36 if scoop_side != 0 else SECURE_TIME

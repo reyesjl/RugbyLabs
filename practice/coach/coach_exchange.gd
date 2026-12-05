@@ -267,7 +267,7 @@ func hold_and_punt(game, dt: float) -> void:
 	var target: Vector3 = game.player.to_global(Vector3(0, 1.25, -0.38))
 	var flight := clampf(0.8 + foot.distance_to(target) / 23.0, 0.9, 2.5)
 	if return_clip == &"Chip": flight = clampf(0.95 + foot.distance_to(target) / 24.0, 1.0, 1.5)
-	target = Pitch.constrain_carrier(target, game.velocity.slide(Vector3.UP) * flight)
+	target = Pitch.constrain_carrier(target, game.velocity.slide(Vector3.UP) * flight, game.course.open_freeplay())
 	var launch: Vector3 = (target - foot) / flight + Vector3.UP * game.GRAVITY * flight * 0.5
 	var chip := return_clip == &"Chip"
 	game.ball.release(launch, 0.0, game.ball.TurfResponse.LOFTED if chip else game.ball.TurfResponse.NORMAL)

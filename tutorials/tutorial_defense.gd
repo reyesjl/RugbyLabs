@@ -49,17 +49,21 @@ func start_dive(jockey: bool, carrier: Runner) -> void:
 		momentum = movement + aim * Guard.CHASE_PUSH
 	selected.launch_dive(carrier, aim, momentum, true)
 
-func advance(dt: float, steering: Vector2, carrier: Runner, lesson, jockey: bool) -> bool:
+func advance(dt: float, steering: Vector2, carrier: Runner, lesson, jockey: bool, defer_contact := false) -> bool:
 	jockey_credit_left = maxf(0.0, jockey_credit_left - dt)
 	if selected.athlete.committed_to_jump():
 		movement = selected.athlete.leap_motion
 		selected.travel_with_jump(dt)
 		selected.advance(dt)
 		return false
-	if not lesson and selected.dive_time < 0.0 and not selected.available_to_track():
+	if selected.dive_time < 0.0 and not selected.available_to_track():
 		# A user-controlled defender can miss, land and stand back up in place.
 		selected.track(dt, carrier, carrier.last_motion, false, INF)
 		selected.advance(dt)
+		if lesson and selected.simulator.is_simulating_physics():
+			var landing := selected.athlete.action_clips[&"DiveMiss"].length - Guard.MISS_ENTRY
+			if selected.down_time >= landing:
+				lesson.fail_attempt("Missed dive")
 		return false
 	if selected.dive_time < 0.0:
 		var pace := selected.athlete.sprint_speed()
@@ -80,16 +84,22 @@ func advance(dt: float, steering: Vector2, carrier: Runner, lesson, jockey: bool
 		selected.load_tackle_stance(dt, carrier, carrier.last_motion.length(), to_carrier.length(), front and lined_up)
 		selected.speed_x = movement.x
 		selected.speed_z = movement.z
+	if selected.dive_time >= 0.0: selected.steer_dive(steering, dt)
 	selected.advance(dt)
 	if lesson and not lesson.switched: return false
 	if selected.dive_time >= 0.0:
-		if selected.dive_reaches(carrier): return true
+		if not defer_contact:
+			if selected.dive_reaches(carrier): return true
+			selected.try_glancing_contact(carrier)
 		if selected.missed_dive_finished():
 			if lesson: lesson.fail_attempt("Missed dive")
 			else:
 				selected.begin_recovery()
 				movement = Vector3.ZERO
 		return false
+	return not defer_contact and standing_reaches(carrier, jockey)
+
+func standing_reaches(carrier: Runner, jockey: bool) -> bool:
 	var gap := carrier.position - selected.position
 	var toward := gap.normalized()
 	selected.chasing = Guard.FrontTackle.rear_alignment(carrier, selected.global_position) >= Guard.FrontTackle.REAR_ALIGNMENT

@@ -12,6 +12,8 @@ var kick_guard: Guard
 var kick_point := Vector3.ZERO
 
 var carrier: Runner
+const JOIN_WINDOW := 0.18
+var seam_helper: Guard
 var pressure: Guard
 var marks: Dictionary[Guard, Runner] = {}
 # A guard on the edge can have an uncovered attacker beyond their own mark.
@@ -23,6 +25,7 @@ func clear() -> void:
 	kick_guard = null
 	carrier = null
 	pressure = null
+	seam_helper = null
 	beaten = null
 	cover_chaser = null
 	marks.clear()

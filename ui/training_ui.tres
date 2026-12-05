@@ -133,6 +133,17 @@ content_margin_top = 16
 content_margin_right = 26
 content_margin_bottom = 16
 
+[sub_resource type="StyleBoxFlat" id="FieldOverlay"]
+bg_color = Color(0.025, 0.025, 0.025, 0.86)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_left = 12
+corner_radius_bottom_right = 12
+content_margin_left = 16.0
+content_margin_right = 16.0
+content_margin_top = 10.0
+content_margin_bottom = 10.0
+
 [sub_resource type="StyleBoxFlat" id="SliderFocus"]
 bg_color = Color(1, 0.863, 0.278, 1)
 content_margin_top = 3
@@ -155,6 +166,13 @@ width = 8
 height = 16
 
 [resource]
+FieldPanel/base_type = &"PanelContainer"
+FieldPanel/styles/panel = SubResource("FieldOverlay")
+DrillOption/base_type = &"DialogAction"
+DrillOption/styles/normal = SubResource("Quiet")
+DrillOption/styles/hover = SubResource("Hover")
+DrillOption/styles/focus = SubResource("Hover")
+DrillOption/styles/pressed = SubResource("Active")
 default_font = SubResource("Body")
 default_font_size = 18
 PanelContainer/styles/panel = SubResource("DarkPanel")

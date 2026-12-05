@@ -43,14 +43,29 @@ func check_dive_shoulders(guard: Drill.Course.GateDefender) -> void:
 				check(game.tackle.tackler.mirrored == mirror and game.tackle.carrier.mirrored == mirror, "Paired tackle changed shoulder at contact")
 
 func check_running_dives(guard: Drill.Course.GateDefender) -> void:
+	game.reset_drill(Vector3.ZERO)
+	guard.position = Vector3.BACK * 8
+	game.tutorial_defense.select_guard(guard)
+	game.tutorial_defense.movement = Vector3.FORWARD * 5.0
+	button(JOY_BUTTON_A)
+	var takeoff := guard.dive_line
+	for tick in 9: game.tutorial_defense.advance(DT, Vector2.RIGHT, game.player, null, false)
+	var planted := guard.dive_line
+	check(planted.x > takeoff.x and planted.angle_to(takeoff) <= deg_to_rad(12.1), "Manual tackle lost its bounded plant correction")
+	for tick in 6: game.tutorial_defense.advance(DT, Vector2.LEFT, game.player, null, false)
+	check(guard.dive_line.is_equal_approx(planted), "Manual tackle redirected after takeoff")
 	for manual: bool in [true, false]:
-		for trial in ["straight", "left", "right", "cut", "too_far", "wrong_way"]:
+		for trial in ["straight", "left", "right", "cut", "too_far", "wrong_way", "close", "matching", "losing"]:
+			if manual and trial in ["close", "matching", "losing"]: continue
 			game.reset_drill(Vector3.ZERO)
 			var facing := Basis(Vector3.UP, PI / 2 if manual else 0.0)
 			game.player.rotation.y = facing.get_euler().y
 			var run := facing * Vector3.FORWARD * 6.4
 			var gap := facing * Vector3(0, 0, -2.25)
 			var travel := run
+			if trial == "close": gap = facing * Vector3.FORWARD * 1.75
+			if not manual and trial in ["straight", "cut"]: travel += facing * Vector3.FORWARD * 1.4
+			if trial == "losing": travel *= 0.90
 			if trial in ["left", "right"]:
 				var side := 1 if trial == "right" else -1
 				gap = facing * Vector3(1.86 * side, 0, -1.45)
@@ -68,7 +83,7 @@ func check_running_dives(guard: Drill.Course.GateDefender) -> void:
 				var intercept := game.player.position + run * 0.75
 				guard.track(DT, game.player, run, true, INF, INF, Vector3.ZERO, guard.home, INF, intercept, true)
 			else: guard.track(DT, game.player, run, true, INF)
-			var should_hit: bool = trial in ["straight", "left", "right"]
+			var should_hit: bool = trial in ["straight", "close", "left", "right"]
 			check((guard.dive_time >= 0.0) == (manual or should_hit or trial == "cut"), "Unexpected launch for %s (manual %s)" % [trial, manual])
 			if guard.dive_time < 0.0: continue
 			var contact := false
@@ -85,7 +100,7 @@ func check_running_dives(guard: Drill.Course.GateDefender) -> void:
 				check(guard.dive_line == locked_line, "Dive turned in midair")
 				if contact:
 					game.begin_tackle(run, guard)
-					var expected := game.FrontTackle.Finish.CHASE if trial == "straight" else game.FrontTackle.Finish.REAR_QUARTER
+					var expected := game.FrontTackle.Finish.CHASE if trial in ["straight", "close"] else game.FrontTackle.Finish.REAR_QUARTER
 					check(game.tackle.finish == expected, "Running dive used finish %d for %s (manual %s)" % [game.tackle.finish, trial, manual])
 					break
 			check(contact == should_hit, "Running dive contact for %s (manual %s) was %s" % [trial, manual, contact])
@@ -96,6 +111,73 @@ func check_running_dives(guard: Drill.Course.GateDefender) -> void:
 	var cover := game.player.position + Vector3.RIGHT * 4.0
 	guard.track(DT, game.player, Vector3.FORWARD * 6.4, true, INF, INF, Vector3.ZERO, cover, INF, cover)
 	check(guard.dive_time < 0.0, "A defender assigned to cover abandoned his runner to dive")
+	for side: int in [-1, 1]:
+		game.reset_drill(Vector3.ZERO)
+		guard.position = Vector3(0.2 * side, 0, 2.25)
+		guard.athlete.rotation.y = 0.0
+		guard.launch_dive(game.player, Vector3.FORWARD, Vector3.FORWARD * (6.4 + guard.CHASE_PUSH), true)
+		var start := guard.position
+		while not guard.missed_dive_finished():
+			guard.advance(DT)
+		var displacement := guard.position - start
+		check(-displacement.z < 8.5 and -displacement.z > 4.0, "Running miss should lose forward speed when the hands plant")
+		check(displacement.x * side < -0.3, "The mirrored miss should follow its recorded sideways roll")
+
+func check_one_hand_brush() -> void:
+	for side: int in [-1, 1]:
+		for width: float in [2.50, 2.70, 2.86]:
+			game.reset_drill(Vector3.ZERO)
+			var carrier := game.player
+			var guard := game.course.dummies[0]
+			for other in game.course.dummies:
+				other.position = Vector3(16, 0, 16)
+			var run := Vector3.FORWARD * 6.4
+			var travel := Vector3(-side * 3.0, 0, -5.65)
+			guard.position = Vector3(side * width, 0, 2.13)
+			carrier.last_motion = run
+			game.velocity = run
+			guard.speed_x = travel.x
+			guard.speed_z = travel.z
+			game.tutorial_defense.select_guard(guard)
+			button(JOY_BUTTON_A)
+			for frame in 30:
+				carrier.position += run * DT
+				carrier.pose(DT, run, 0, 0, 0, 0, 0, Vector3.ZERO, 0, 1, 0, true)
+				game.hold_ball()
+				guard.advance(DT)
+				if game.resolve_tackle_contact() or guard.slipping_hand != 0: break
+			var brushed := guard.slipping_hand != 0
+			if width == 2.50:
+				check(game.tackle and is_finite(guard.dive_contact.fraction) and not brushed, "Nearer wrist failed to bind")
+			elif width == 2.86:
+				check(not game.tackle and not brushed and carrier.brush_side == 0, "Clear fingertips triggered a brush")
+			else:
+				check(brushed and carrier.brush_side == side and guard.dive_contact.touched_hands in [1, 2], "One-hand brush missed the sided reaction")
+				if not brushed: continue
+				var entry := guard.segment_pose(guard.chest).origin
+				var landed := false
+				var post_landing_peak := 0.0
+				var steering_seen := false
+				for frame in 60:
+					await physics_frame
+					game.move_carrier(DT, Vector2(-side * 0.35, -0.84))
+					carrier.pose(DT, game.velocity, 0, 0, 0, 0, 0, Vector3.ZERO, 0, 1, 0, true)
+					game.hold_ball()
+					guard.advance(DT)
+					if guard.simulator.is_simulating_physics():
+						landed = landed or guard.chest.global_position.y < 0.38
+						if landed: post_landing_peak = maxf(post_landing_peak, guard.chest.global_position.y)
+					if carrier.brush_side != 0 and -side * game.velocity.x > 0.4 and -game.velocity.z > 5.5: steering_seen = true
+				check(landed and (guard.chest.global_position - entry).dot(travel.normalized()) > 1.0, "Glancing tackler lost the diving momentum or missed the grass")
+				check(post_landing_peak < 0.56, "Glancing tackler rebounded off the grass")
+				check(steering_seen and carrier.brush_side == 0 and game.ball.freeze and game.phase == Drill.Phase.CARRY, "Glancing carrier lost the ball, steering or running stride")
+				for frame in 360:
+					guard.advance(DT)
+					if guard.ready_to_reset(carrier.position): guard.begin_recovery()
+					if guard.waiting_for_clearance:
+						guard.track(DT, carrier, run, false, INF)
+						break
+				check(guard.available_to_track(), "Glancing tackler failed to get up at the landing")
 
 func replay() -> void:
 	game = preload("res://gameplay/drill.tscn").instantiate()
@@ -150,6 +232,7 @@ func replay() -> void:
 	game.tutorial_defense.movement = Vector3.FORWARD * 5
 	axis(JOY_AXIS_LEFT_Y, -1)
 	play.tick(game, DT)
+	game.resolve_tackle_contact()
 	axis(JOY_AXIS_LEFT_Y, 0)
 	check(game.tackle and game.tackle.finish == game.FrontTackle.Finish.CHASE, "User chase tackle failed to use recorded rear tackle")
 	for side: int in [-1, 1]:
@@ -163,6 +246,7 @@ func replay() -> void:
 		axis(JOY_AXIS_LEFT_X, -offset.x)
 		axis(JOY_AXIS_LEFT_Y, -offset.z)
 		play.tick(game, DT)
+		game.resolve_tackle_contact()
 		check(game.tackle and game.tackle.finish == game.FrontTackle.Finish.REAR_QUARTER, "Manual pursuit missed the rear-quarter wrap")
 		if game.tackle:
 			check(game.tackle.carrier.mirrored == (side > 0), "Rear-quarter selection depended on pitch orientation")
@@ -178,6 +262,7 @@ func replay() -> void:
 		axis(JOY_AXIS_LEFT_X, -offset.x)
 		axis(JOY_AXIS_LEFT_Y, -offset.z)
 		play.tick(game, DT)
+		game.resolve_tackle_contact()
 		var expected := game.FrontTackle.Finish.LOW_DRIVE if side < 0 else game.FrontTackle.Finish.LOW_DROP
 		check(game.tackle and game.tackle.finish == expected and game.tackle.carrier.mirrored == (side > 0), "Manual 135-degree wrap missed the near thigh")
 
@@ -193,6 +278,7 @@ func replay() -> void:
 	for i in 65:
 		if game.phase == Drill.Phase.GROUNDING: game.update_grounding(DT)
 	check(game.try_scored, "CPU grounding never scored")
+	await check_one_hand_brush()
 	game.free()
 	await create_timer(0.5).timeout
 	if not failed: print("Sevens open play passed, including moving chase dives, rear-quarter wraps, cuts, misses and cover assignments")

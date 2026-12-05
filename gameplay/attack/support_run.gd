@@ -152,6 +152,13 @@ func advance(dt: float, origin: Vector3, carrier_motion: Vector3, pass_in_flight
 	if not runner.committed_to_jump(): runner.rotation.y = rotate_toward(runner.rotation.y, yaw, 5.0 * dt)
 	runner.pose(dt, motion, 0, 0, 0, 0, 0, Vector3.ZERO, 0, 0, 1)
 
+func field_loose_ball(ball: Runner.Ball, dt: float) -> bool:
+	if ball.rolling_on_turf() or runner.to_local(ball.global_position).y < 0.55:
+		return scoop(ball, dt)
+	pickup_dip = 0.0
+	scoop_hand = 0
+	return catch_air(ball, dt)
+
 func scoop(ball: Runner.Ball, dt: float) -> bool:
 	var local := runner.to_local(ball.position)
 	var distance := local.slide(Vector3.UP).length()
@@ -162,16 +169,19 @@ func scoop(ball: Runner.Ball, dt: float) -> bool:
 		return false
 	if scoop_hand == 0: scoop_hand = -1 if local.x < 0.0 else 1
 	runner.lower_for_pickup(local, pickup_dip, scoop_hand)
-	return runner.scoop_with_hand(ball.position, ball.global_basis, scoop_hand, pickup_dip)
+	var touch := runner.scoop_with_hand(ball.position, ball.global_basis, scoop_hand, pickup_dip)
+	return runner.gathering_contact(ball, true, scoop_hand) or touch
 
 func catch_air(ball: Runner.Ball, dt: float) -> bool:
 	var local := runner.to_local(ball.global_position)
 	var distance := local.slide(Vector3.UP).length()
 	if distance > 4.5 or local.y < 0.55: return false
 	runner.prepare_air_catch(ball.global_position, ball.linear_velocity)
-	runner.turn_to_receive(local, 1.0 - smoothstep(0.9, 2.4, distance), dt)
+	runner.turn_to_receive(local, maxf(runner.gathering_interest(ball), 1.0 - smoothstep(0.9, 2.4, distance)), dt, runner.incoming_over_shoulder(ball, local))
 	var reach := (1.0 - smoothstep(0.65, 1.2, distance)) * runner.air_reach_weight(local)
-	return reach > 0.0 and runner.receive_with_hands(ball.global_position, ball.global_basis, reach, true)
+	if reach <= 0.0: return false
+	var touch := runner.receive_with_hands(ball.global_position, ball.global_basis, reach, true)
+	return runner.gathering_contact(ball, absf(local.x) > 0.25) or touch
 
 static func on_pass_side(carrier: Runner, target: Runner, pass_side: int) -> bool:
 	var offset := target.global_position - carrier.global_position

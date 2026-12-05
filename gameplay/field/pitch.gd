@@ -5,6 +5,7 @@ const HALF_LENGTH := 50.0
 const HALF_WIDTH := 35.0
 const IN_GOAL := 10.0
 const DEAD_BALL := HALF_LENGTH + IN_GOAL
+const TURF_RUNOFF := 120.0
 const POST_RADIUS := 0.075
 const POST_X := 2.8 + POST_RADIUS # 5.6 m clear between uprights.
 const PAD_RADIUS := 0.23
@@ -15,7 +16,7 @@ enum GoalFlight { IN_PLAY, OVER, WIDE_OR_LOW, SHORT }
 func _ready() -> void:
 	var turf := PlaneMesh.new()
 	# Give long kicks beyond touch a surface to bounce and settle on.
-	turf.size = Vector2(2.0 * (HALF_WIDTH + 120.0), 2.0 * (DEAD_BALL + 120.0))
+	turf.size = Vector2(2.0 * (HALF_WIDTH + TURF_RUNOFF), 2.0 * (DEAD_BALL + TURF_RUNOFF))
 	var paint := ShaderMaterial.new()
 	paint.shader = preload("res://assets/pitch.gdshader")
 	paint.set_shader_parameter("half_width", HALF_WIDTH)
@@ -105,10 +106,13 @@ static func judge_goal(previous: Vector3, current: Vector3, landed: bool) -> Goa
 static func in_attacking_in_goal(at: Vector3) -> bool:
 	return at.z <= -HALF_LENGTH and at.z > -DEAD_BALL and absf(at.x) < HALF_WIDTH
 
-static func constrain_carrier(previous: Vector3, displacement: Vector3) -> Vector3:
+static func constrain_carrier(previous: Vector3, displacement: Vector3, free_roam := false) -> Vector3:
 	var next := previous + displacement
-	next.x = clampf(next.x, -HALF_WIDTH + CARRIER_RADIUS, HALF_WIDTH - CARRIER_RADIUS)
-	next.z = clampf(next.z, -DEAD_BALL + CARRIER_RADIUS, DEAD_BALL - CARRIER_RADIUS)
+	var runoff := TURF_RUNOFF if free_roam else 0.0
+	var limit_x := HALF_WIDTH + runoff - CARRIER_RADIUS
+	var limit_z := DEAD_BALL + runoff - CARRIER_RADIUS
+	next.x = clampf(next.x, -limit_x, limit_x)
+	next.z = clampf(next.z, -limit_z, limit_z)
 	var post := Vector3(POST_X if next.x >= 0.0 else -POST_X, next.y,
 			HALF_LENGTH if next.z >= 0.0 else -HALF_LENGTH)
 	var offset := next - post

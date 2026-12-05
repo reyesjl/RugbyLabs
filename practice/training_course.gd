@@ -21,9 +21,18 @@ const Pitch = preload("res://gameplay/field/pitch.gd")
 const FREEPLAY_START := Vector3(0, 0, -Pitch.HALF_LENGTH + 20)
 const COACH_SPOT := FREEPLAY_START + Vector3(1.4, 0, -4.5)
 const DUEL_GATE := FREEPLAY_START
+const GATE_INSTRUCTION := "Carry the ball between the yellow poles."
+const DUEL_CUES := {
+	0: "Beat the defender. Ground the ball over the line.",
+	1: "If the defender comes to you, pass. If they stay wide, run.",
+	2: "Draw the first defender, then pass.",
+	6: "Move the ball. Run into the gap.",
+}
 const DUEL_HALF_WIDTH := 4.0
+const REAR_ALLOWANCE := 5.0
 enum Duel { OFF, READY, LIVE }
 var duel := Duel.OFF
+var shown_instructions: Array[String] = []
 var duel_supports := 0
 var duel_carrier_slot := 0
 # Left-to-right starting lineup for this drill, retained across passes and retries.
@@ -110,6 +119,11 @@ func grid_rect(number: int) -> Rect2:
 func grid_start() -> Vector3:
 	return Vector3(-grid_number * CHANNEL_WIDTH * 0.5, 0, grid_rect(grid_number).end.y - 3.0)
 
+func drill_back_line() -> float:
+	if duel != Duel.OFF: return DUEL_GATE.z + 2.0 + REAR_ALLOWANCE
+	if line_practice: return grid_rect(grid_number).end.y + REAR_ALLOWANCE
+	return INF
+
 func spawn_coach() -> void:
 	coach = CharacterMotion.instantiate(load(COACH_MODEL_PATH))
 	coach.position = COACH_SPOT
@@ -147,6 +161,7 @@ func face_practice_player(at: Vector3, dt: float, watching_miss := false) -> voi
 
 func set_grid(number: int) -> void:
 	defense.clear()
+	if grid_number != number: shown_instructions.clear()
 	grid_number = number
 	for guard in dummies:
 		remove_child(guard)
@@ -193,6 +208,7 @@ func set_up_duel(briefing := false, support_runners := 0, defenders := 1) -> voi
 	var middle := floori(support_runners * 0.5)
 	duel_carrier_slot = middle + randi_range(-1, 1) if support_runners in [2, 6] else middle
 	if duel == Duel.OFF:
+		shown_instructions.clear()
 		duel_supports = support_runners
 		practice_lineup = PracticeLineup.new(defenders, support_runners)
 		if defenders > 1: defense = preload("res://gameplay/defense/connected_defense.gd").new()
@@ -251,7 +267,7 @@ func clear_duel() -> void:
 func outside_duel(at: Vector3) -> bool:
 	if at.z <= -Pitch.HALF_LENGTH:
 		return not Pitch.in_attacking_in_goal(at)
-	return absf(at.x - DUEL_GATE.x) > duel_half_width or at.z > DUEL_GATE.z + 2.0
+	return absf(at.x - DUEL_GATE.x) > duel_half_width or at.z > drill_back_line()
 
 func reset_defenders() -> void:
 	defense.clear()
@@ -314,19 +330,24 @@ func reset() -> void:
 		reset_body(cones[i], spot + Vector3.UP * 0.014)
 	for i in poles.size():
 		reset_body(poles[i], pole_starts[i])
+
+func start_live_play() -> void:
+	duel = Duel.LIVE
 	report_progress()
 
 func report_progress() -> void:
+	var instruction := ""
 	if duel == Duel.READY:
-		progress_changed.emit("%d v %d   ·   Carry between the yellow poles" % [1 + duel_supports, dummies.size()])
+		instruction = "Pass to start, or carry through the yellow poles." if duel_supports > 0 else GATE_INSTRUCTION
 	elif duel == Duel.LIVE:
-		progress_changed.emit("Stay between the poles to the try line, then ground the ball anywhere in-goal")
+		instruction = DUEL_CUES.get(duel_supports, "Ground the ball over the try line.")
 	elif chase_lane:
-		progress_changed.emit("1 v 1   ·   Beat the defender and reach the gold line")
+		instruction = "1 v 1   ·   Beat the defender and reach the gold line"
 	elif line_practice:
-		progress_changed.emit("%d v %d   ·   Carry over the gold line" % [grid_number + 1, grid_number])
-	else:
-		progress_changed.emit("")
+		instruction = "%d v %d   ·   Carry over the gold line" % [grid_number + 1, grid_number]
+	if instruction in shown_instructions: instruction = ""
+	elif not instruction.is_empty(): shown_instructions.append(instruction)
+	progress_changed.emit(instruction)
 
 func reset_body(body: RigidBody3D, at: Vector3) -> void:
 	body.transform = Transform3D(Basis.IDENTITY, at)

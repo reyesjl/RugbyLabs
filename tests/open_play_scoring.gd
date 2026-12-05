@@ -27,6 +27,7 @@ func run() -> void:
 	check(not Pitch.in_attacking_in_goal(Vector3(35, 0, -52)), "Touch-in-goal counted")
 	check(not Pitch.in_attacking_in_goal(Vector3(0, 0, -60)), "Dead-ball line counted")
 	check(not Pitch.in_attacking_in_goal(Vector3(0, 0, 52)), "Own end counted")
+	check_plant_and_reach()
 	for big in [false, true]:
 		for side: int in [-1, 1]:
 			await check_dive_aim(side, big)
@@ -37,7 +38,7 @@ func run() -> void:
 			game.player.position = Vector3(-12, 0, z)
 			game.velocity = motion * 3.5
 			button(JOY_BUTTON_RIGHT_SHOULDER, true)
-			check(game.can_start_try(Vector2.DOWN, true), "In-goal finish lost to steering or RB")
+			check(game.can_start_try(true), "In-goal finish lost to steering or RB")
 			button(JOY_BUTTON_A, true)
 			check(game.phase == Drill.Phase.TRY_READY, "A selected a punt in-goal")
 			button(JOY_BUTTON_A, false)
@@ -45,7 +46,7 @@ func run() -> void:
 			if z == -54.0:
 				for tick in 44:
 					if game.phase == Drill.Phase.GROUNDING: game.update_grounding(DT)
-				check(game.try_scored and "+5" in game.get_node("HUD/Result").text, "In-goal placement failed")
+				check(game.try_scored and "+5" in game.last_play_result, "In-goal placement failed")
 	check_drop_difficulty()
 	for hold in [0.25, 0.02, 0.50, 0.75]:
 		await drop_goal(hold)
@@ -61,7 +62,11 @@ func run() -> void:
 	game.reset_drill()
 	game.player.position.z = -46.0
 	game.velocity = Vector3.FORWARD * 6.0
-	check(not game.can_start_try(Vector2.RIGHT), "Cross-field aim lost to forward momentum")
+	aim_stick(Vector2.RIGHT)
+	button(JOY_BUTTON_A, true)
+	check(game.phase == Drill.Phase.TRY_READY, "Corner aim selected a punt while the runner was closing on the line")
+	button(JOY_BUTTON_A, false)
+	aim_stick(Vector2.ZERO)
 	for motion in [Vector3.RIGHT, Vector3.BACK, Vector3.FORWARD]:
 		game.reset_drill()
 		game.player.position.z = -46
@@ -91,6 +96,31 @@ func aim_stick(direction: Vector2) -> void:
 		Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
+func check_plant_and_reach() -> void:
+	# Opposite reaches on the same takeoff must change the grounding hand, not the flight path.
+	var finishes: Array[Vector3] = []
+	var roots: Array[Vector3] = []
+	for side: int in [-1, 1]:
+		game.reset_drill(Vector3(0, 0, -46))
+		game.velocity = Vector3.FORWARD * 4.0
+		aim_stick(Vector2.ZERO)
+		button(JOY_BUTTON_A, true)
+		aim_stick(Vector2(0.25, 0.0))
+		for tick in 12: game.update_grounding(DT)
+		check(game.try_plant_sample > 0.0 and game.try_aim.x > 0.01 and game.try_aim.x < 0.20, "A small tilt should bend the moving stride only slightly")
+		button(JOY_BUTTON_A, false)
+		var locked := game.try_aim
+		aim_stick(Vector2(side, 0))
+		var grip := game.player.ball_socket.position
+		game.update_grounding(DT)
+		check(game.player.ball_socket.position.distance_to(grip) < 0.04, "Carried ball jumped hands on takeoff")
+		for tick in 24: game.update_grounding(DT)
+		check(game.try_aim.is_equal_approx(locked), "Late reach steered the airborne body")
+		roots.append(game.player.position)
+		finishes.append(game.ball.position - game.player.position)
+	check(roots[0].distance_to(roots[1]) < 0.005 and finishes[1].x > finishes[0].x + 0.035, "Shoulder reach should move the carried ball toward the requested side")
+	aim_stick(Vector2.ZERO)
+
 func check_dive_aim(side: int, big: bool, shallow := false) -> void:
 	game.reset_drill()
 	game.player.position = Vector3(8, 0, -46.0 if shallow else -49.0)
@@ -98,10 +128,12 @@ func check_dive_aim(side: int, big: bool, shallow := false) -> void:
 	aim_stick(Vector2.UP)
 	button(JOY_BUTTON_A, true)
 	var stick := Vector2(side * (0.38 if shallow else 1.0), -1).normalized()
+	var initial_x := game.player.position.x
 	aim_stick(stick)
-	for tick in (32 if big else 18):
+	for tick in (ceili(Drill.BIG_DIVE_HOLD / DT) if big else 15):
 		await physics_frame
 		game._physics_process(DT)
+	check((game.player.position.x - initial_x) * side > 0.03, "Runner did not bend the last grounded stride")
 	if side < 0: aim_stick(Vector2.ZERO)
 	button(JOY_BUTTON_A, false)
 	var start := game.player.position
@@ -115,7 +147,7 @@ func check_dive_aim(side: int, big: bool, shallow := false) -> void:
 	var runner := game.player
 	var body_line := runner.joint_position(runner.head) - runner.joint_position(runner.pelvis)
 	var facing := (runner.skeleton.global_basis * body_line).slide(Vector3.UP).normalized()
-	check(facing.dot(expected) > 0.95, "Diver faced away from the intended landing")
+	check(facing.dot(expected) > 0.90, "Diver faced away from the landing during the shoulder reach: %s, aim %s, clip %s" % [facing, expected, game.try_clip])
 	if not shallow:
 		for tick in 65: game._physics_process(DT)
 		check(game.try_scored, "Aimed scoring dive did not ground the ball in-goal")
@@ -129,9 +161,13 @@ func loose_dive(z: float, miss: bool) -> void:
 	game.ball.position = game.player.position + Vector3(0, 0.10, -2.1)
 	game.ball.release(Vector3.ZERO, 0)
 	game.ball.landed = true
-	aim_stick(Vector2.UP)
+	var fine_adjustment := z == -20.0 and not miss
+	aim_stick(Vector2(0.23, 0) if fine_adjustment else Vector2.UP)
 	button(JOY_BUTTON_A, true)
 	button(JOY_BUTTON_A, false)
+	if fine_adjustment:
+		check(game.try_aim.dot(Vector3.FORWARD) > 0.96, "Small tilt replaced the loose-ball lead")
+		aim_stick(Vector2.UP)
 	check(game.phase == Drill.Phase.LOOSE_DIVE and not game.ball.freeze, "Loose dive claimed possession at takeoff")
 	if miss: game.ball.linear_velocity = Vector3.RIGHT * 5.0
 	var caught := false
@@ -227,7 +263,7 @@ func drop_goal(cycle: float, speed := 0.0, z := -20.0) -> void:
 			follow_height = maxf(follow_height, ankle.y)
 		struck = struck or game.goal_pending
 	check(backswing > 0.4 and follow_height > 0.52 and instep_gap < 0.14, "Swing missed its backswing, follow-through or instep contact: %s" % str([backswing, follow_height, instep_gap]))
-	var result: String = game.get_node("HUD/Result").text
+	var result: String = game.last_play_result
 	var centered := is_equal_approx(cycle, 0.25) or is_equal_approx(cycle, 0.75)
 	print("Drop goal at cycle ", cycle, ": ", result, ", bounced ", bounced, " struck ", struck)
 	check(bounced and struck and ("+3" in result) == (centered and z < 0.0) and result != "", "Drop goal timing or rebound failed")
@@ -242,7 +278,7 @@ func finish(z: float, speed: float, dive: bool, should_score: bool, big := false
 	check(carry.distance_to(game.player.ball_socket.position) > 0.0005, "Button-down did not change the carry pose")
 	check(game.phase == Drill.Phase.TRY_READY, "A did not select a finish")
 	var load_start := game.try_load
-	for tick in (32 if big else 18 if dive else 3):
+	for tick in (ceili(Drill.BIG_DIVE_HOLD / DT) if big else 18 if dive else 3):
 		await physics_frame
 		game._physics_process(DT)
 		if tick == 2:
@@ -307,4 +343,4 @@ func finish(z: float, speed: float, dive: bool, should_score: bool, big := false
 			game._physics_process(DT)
 			if game.phase == Drill.Phase.CARRY: break
 		check(game.phase == Drill.Phase.CARRY and game.ball.freeze, "Scored ball could not be regathered")
-		check("+5" in game.get_node("HUD/Result").text, "Regather cleared the try result")
+		check("+5" in game.last_play_result, "Regather cleared the try result")

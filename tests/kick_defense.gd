@@ -46,7 +46,7 @@ func fielded(kind: Drill.Runner.Kick, depth: float) -> void:
 	for frame in 25: await tick()
 	check(game.ball.position.distance_to(guard.athlete.ball_socket.global_position) < 0.12, "Defender did not gather the ball to their hands")
 	for frame in 45: await tick()
-	check(game.phase == Drill.Phase.CARRY and game.player == kicker and game.get_node("HUD/Result").text == "Defender recovered · retry", "Turnover failed to rearm the rep")
+	check(game.phase == Drill.Phase.CARRY and game.player == kicker and game.last_play_result == "Defender recovered · retry", "Turnover failed to rearm the rep")
 
 func attacking_regather(kind: Drill.Runner.Kick, speed: float) -> void:
 	game.restart_mode()
@@ -107,6 +107,22 @@ func replay() -> void:
 	await attacking_regather(Drill.Runner.Kick.GRUBBER, 6.0)
 	await body_block()
 	await channel_read()
+	var mate := game.supports[0]
+	game.kick_chaser = null
+	game.ball.position = mate.runner.to_global(Vector3(0.12, 0.12, -0.42))
+	game.ball.release(Vector3.ZERO, 0.0)
+	game.ball.landed = true
+	game.phase = Drill.Phase.KICK_CHASE
+	game.phase_time = 1.0
+	# Another runner is free to gather even when no chase assignment exists.
+	var receiver := mate.runner
+	var gathered := false
+	for frame in 36:
+		mate.runner.pose(DT, Vector3.ZERO, 0, 0, 0, 0, 0)
+		gathered = game.nearby_support_gather(DT)
+		if gathered: break
+	check(gathered and game.player == receiver and game.phase == Drill.Phase.SECURE, "Unassigned teammate could not scoop a nearby kick")
+
 	game.free()
 	await create_timer(0.5).timeout
 	if not failed: print("Kick defence passed: chip, scoop, attacking regathers, body block, turnover and outside channel.")

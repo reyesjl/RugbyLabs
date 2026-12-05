@@ -29,6 +29,7 @@ func assign(ball_carrier: Runner, motion: Vector3, guards: Array[Guard], support
 	if changed:
 		beaten = null
 		cover_chaser = null
+	seam_helper = null
 	if active.is_empty():
 		pressure = null
 		return
@@ -36,6 +37,33 @@ func assign(ball_carrier: Runner, motion: Vector3, guards: Array[Guard], support
 	if beaten: cover_chaser = pressure
 	assign_side(-1, active, supports)
 	assign_side(1, active, supports)
+	if not beaten:
+		seam_helper = read_seam()
+
+func read_seam() -> Guard:
+	# A runner holding the seam gives the adjacent defender time to squeeze.
+	# A runner travelling across it keeps the handoff and the outside pass live.
+	var forward := -carrier_motion.z
+	var gap := carrier.position.z - pressure.position.z
+	if gap < -0.1 or forward < 1.0: return null
+	var seconds := maxf(0.0, gap) / maxf(forward, forward + pressure.speed_z)
+	if seconds > 1.45: return null
+	var at := carrier.position + carrier_motion * seconds
+	var slot := line.find(pressure)
+	for side: int in [-1, 1]:
+		var index := slot + side
+		if index < 0 or index >= line.size(): continue
+		var helper := line[index]
+		if not helper.available_to_track() or helper.wrong_foot_time >= 0.0: continue
+		var boundary := (channel_x(helper, at.x) + channel_x(pressure, at.x)) * 0.5
+		if absf(at.x - boundary) > SWITCH_MARGIN: continue
+		if marks.has(helper):
+			if absf(carrier_motion.x) > forward * 0.40: continue
+			if not pressure.fixed_on(carrier, carrier_motion) and absf(carrier.position.x - boundary) > 0.38: continue
+		var shoulder_x := at.x + side * 0.62
+		if absf(helper.position.x - shoulder_x) <= 1.15 + Guard.SHUFFLE_SPEED * (seconds + JOIN_WINDOW):
+			return helper
+	return null
 
 func choose_point(active: Array[Guard], changed: bool) -> Guard:
 	var bx := carrier.position.x
@@ -54,8 +82,7 @@ func choose_point(active: Array[Guard], changed: bool) -> Guard:
 		beaten = pressure
 		return nearest_cover(active, pressure)
 	if owner == pressure: return pressure
-	var relative := carrier_motion - Vector3(pressure.speed_x, 0, pressure.speed_z)
-	if gap.length() < 1.7 or (gap + relative * 0.20).length() < 1.2: return pressure
+	if pressure.fixed_on(carrier, carrier_motion): return pressure
 
 	var idx := active.find(pressure)
 	var direction := signi(active.find(owner) - idx)

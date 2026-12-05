@@ -13,14 +13,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	size_flags_vertical = Control.SIZE_SHRINK_END
-	var surface := StyleBoxFlat.new()
-	surface.bg_color = Color(0.0, 0.0, 0.0, 0.8)
-	surface.set_corner_radius_all(8)
-	surface.content_margin_left = 14
-	surface.content_margin_right = 18
-	surface.content_margin_top = 10
-	surface.content_margin_bottom = 11
-	add_theme_stylebox_override("panel", surface)
+	theme = preload("res://ui/training_ui.tres")
+	theme_type_variation = &"FieldPanel"
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	add_child(row)

@@ -64,6 +64,22 @@ func check_reaction_rotation(game: Drill) -> void:
 		coach.react(coach.Reaction.CHANNEL)
 		check(coach.voice.stream == clip, "Only one quip should play in a rep")
 	check(count >= 8 and count < 75, "Expected varied feedback and silent reps")
+	for no_pass: bool in [true, false]:
+		var failures_heard := {}
+		for rep in 100:
+			coach.voice.stop()
+			coach.begin_rep()
+			coach.failed_drill(1, coach.TackleRead.NO_PASS if no_pass else coach.TackleRead.OTHER)
+			if coach.commented: failures_heard[coach.voice.stream] = true
+		var group := coach.Reaction.DRAW_AND_PASS_NO_PASS if no_pass else coach.Reaction.DRAW_AND_PASS_FAILURE
+		var allowed: Array = coach.REPLIES[group]
+		check(failures_heard.size() == (2 if no_pass else 1) and failures_heard.has_all(allowed), "2v1 feedback should match whether the carrier was tackled without passing")
+		coach.voice.stop()
+		coach.begin_rep()
+		coach.quiet_rep = false
+		coach.failed_drill(2, coach.TackleRead.NO_PASS if no_pass else coach.TackleRead.EARLY_PASS)
+		var overlap_group := coach.Reaction.WORK_THE_OVERLAP_NO_PASS if no_pass else coach.Reaction.WORK_THE_OVERLAP_FAILURE
+		check(coach.heard_events.size() == 1 and coach.heard_events.has(overlap_group), "3v2 should offer feedback for the correct pass decision")
 	for event in [coach.Reaction.TRY, coach.Reaction.SKILL_TRY, coach.Reaction.STEP_TRY, coach.Reaction.TRUCK_TRY, coach.Reaction.FEND_TRY]:
 		var eligible: Array = coach.REPLIES[coach.Reaction.TRY].duplicate()
 		if event != coach.Reaction.TRY: eligible.append_array(coach.REPLIES[coach.Reaction.SKILL_TRY])
@@ -131,7 +147,7 @@ func check_coach_duel(game: Drill) -> void:
 	var opening := dialogue.line.text
 	pad_button(JOY_BUTTON_A)
 	check(dialogue.page == dialogue.Page.DRILLS and dialogue.drills.get_child_count() == 4, "Asking for drills should show the playable list")
-	check(dialogue.line.text.begins_with("One defender") and course.duel == course.Duel.OFF, "Previewing the drill should leave the pitch alone")
+	check(dialogue.line.text == dialogue.drills.get_child(0).accessibility_description and not dialogue.line.text.is_empty() and course.duel == course.Duel.OFF, "Previewing the drill should show its description and leave the pitch alone")
 	pad_button(JOY_BUTTON_B)
 	check(dialogue.primary.has_focus() and dialogue.page == dialogue.Page.GREETING and dialogue.line.text == opening, "Back should return to the same greeting")
 	keyboard_button(KEY_ENTER)
@@ -151,15 +167,24 @@ func check_coach_duel(game: Drill) -> void:
 		check(course.pole_starts.has(Vector3(-4, 0, z)) and course.pole_starts.has(Vector3(4, 0, z)), "Both channel edges need a pole at z = %d" % z)
 	check(course.outside_duel(Vector3(6, 0, -49.9)) and not course.outside_duel(Vector3(6, 0, -50)), "The full goal area should open at the try line")
 	check(course.outside_duel(Vector3(0, 0, -game.Pitch.DEAD_BALL)) and course.outside_duel(Vector3(game.Pitch.HALF_WIDTH, 0, -55)), "Touch-in-goal and the dead-ball line should remain out")
+	var back_edge := game.mode_start() + Vector3.BACK * 6.0
+	check(not course.outside_duel(back_edge) and course.outside_duel(back_edge + Vector3.BACK * 0.1), "Coach grid should allow six metres behind the starting runner")
+	var notice: PanelContainer = game.get_node("HUD/CourseProgress/Card")
+	game._process(game.COURSE_NOTICE_HOLD + game.COURSE_NOTICE_FADE * 0.5)
+	check(notice.visible and notice.modulate.a < 1.0 and notice.modulate.a > 0.0, "Drill instruction should fade after four seconds")
+	game._process(game.COURSE_NOTICE_FADE)
+	check(not notice.visible, "Drill instruction should clear after fading")
 	for tick in 40: game._physics_process(DT)
 	check(guard.position == home and course.duel == course.Duel.READY, "Defender moved before the gate")
 	game.player.position = course.DUEL_GATE + Vector3(-2, 0, -1)
 	for tick in 20: game._physics_process(DT)
 	check(course.duel == course.Duel.LIVE and guard.position.x < home.x, "Defender did not track the runner")
+	check(notice.visible and notice.modulate.a == 1.0, "Crossing the gate should show the new instruction")
 	game.player.position = home + Vector3(-2.5, 0, -2)
 	for tick in 4: game._physics_process(DT)
 	check(guard.chasing, "Beaten defender did not turn and pursue")
 	game.player.position.x = course.DUEL_GATE.x + course.DUEL_HALF_WIDTH + 0.1
+	dialogue.voice.seek(1.0)
 	game._physics_process(DT)
 	check(game.practice_coach.visible and game.practice_coach.line.text == "Out of the channel", "Missing touch result")
 	check(course.coach_whistle.stream == game.START_WHISTLE and course.coach_whistle.playing, "Ending the rep should blow the short whistle from the coach")
@@ -168,16 +193,20 @@ func check_coach_duel(game: Drill) -> void:
 	keyboard_button(KEY_ESCAPE)
 	check(dialogue.choose_another.has_focus() and dialogue.line.text == "Out of the channel", "Backing out should restore result and focus")
 	choose(dialogue, "Run it again")
-	check(not dialogue.voice.playing or dialogue.voice.stream != dialogue.active_briefing, "Retry should not replay the briefing")
+	check(dialogue.voice.playing and dialogue.voice.stream == dialogue.DUEL_BRIEFING and dialogue.voice.get_playback_position() >= 0.9, "Going out and retrying must let the original briefing continue")
+	check(not notice.visible, "Retry should keep the opening instruction dismissed")
 	check(not course.coach_whistle.playing, "An immediate retry should clear the previous whistle")
 	check(game.course == course and course.defender == guard and course.duel == course.Duel.READY and guard.position == home, "Retry must reuse the pitch and restore the defender")
 	game.player.position = course.DUEL_GATE + Vector3.FORWARD
 	game._physics_process(DT)
+	check(not notice.visible, "Crossing the gate again should keep the scoring instruction dismissed")
 	game.ball.release(Vector3.ZERO, 0)
 	game.ball.position.x = course.DUEL_GATE.x - course.DUEL_HALF_WIDTH - 1
 	game._physics_process(DT)
 	check(game.practice_coach.visible and game.practice_coach.line.text == "Out of the channel", "Loose ball outside lane did not end rep")
+	dialogue.voice.stop()
 	choose(game.practice_coach, "Run it again")
+	check(not dialogue.voice.playing, "A finished briefing should stay finished on retry")
 	axis(JOY_AXIS_LEFT_Y, -1)
 	for tick in 500:
 		game._physics_process(DT)
@@ -292,6 +321,16 @@ func check_coach_duel(game: Drill) -> void:
 		game.player.position.z = course.DUEL_GATE.z - 0.5
 		game._physics_process(DT)
 		check(course.duel == course.Duel.LIVE, "Crossing the gate should start the overload")
+		check(notice.visible and notice.get_node("Caption").text == course.DUEL_CUES[count], "Missing on-field coaching cue for " + title)
+		if count == 2:
+			var support_positions := {}
+			for member in game.supports:
+				support_positions[member.runner] = member.runner.position
+				member.runner.position = game.player.position + Vector3(3.0 * (1 if support_positions.size() == 1 else -1), 0, 2)
+			check(game.missed_pass_at_contact(), "Both legal 3v2 outlets should enable the no-pass quip")
+			game.supports[0].runner.position.z = game.player.position.z - 2.0
+			check(not game.missed_pass_at_contact(), "An offside support runner should rule out the 3v2 no-pass quip")
+			for runner in support_positions: runner.position = support_positions[runner]
 		var targets: Array[Drill.Runner] = []
 		var seen := {}
 		for defender in course.dummies:
@@ -322,6 +361,7 @@ func check_coach_duel(game: Drill) -> void:
 				if game.phase == game.Phase.CARRY and game.player == receiver: break
 			check(game.phase == game.Phase.CARRY and game.player == receiver, "The pass did not reach the next channel in " + title)
 		if count == 1:
+			check(game.duel_pass_released, "A released 2v1 pass must count even after control changes")
 			game.player.position.x = course.duel_half_width + 0.5
 			game._physics_process(DT)
 			check(dialogue.visible and dialogue.line.text == "Out of the channel", "The widened channel should still have touch")
@@ -335,6 +375,7 @@ func check_coach_duel(game: Drill) -> void:
 			check(dialogue.visible and dialogue.line.text == "Try scored", "The outside receiver should be able to ground the ball")
 			check(not dialogue.heard_events.has(failure), "Scoring offered failure feedback for " + title)
 		choose(dialogue, "Run it again")
+		check(not game.duel_pass_released, "Retry should clear the prior rep's pass")
 		check(game.player == attackers[course.duel_carrier_slot], "Retry should give the ball to the selected channel after a pass")
 		check(course.practice_lineup == lineup, "Retry should keep the practice lineup")
 		for member in game.supports: check(member.runner in attackers and member.runner != game.player, "Retry replaced a runner or duplicated the carrier")
@@ -342,10 +383,78 @@ func check_coach_duel(game: Drill) -> void:
 		dialogue.quiet_rep = false
 		game.player.position.x = course.duel_half_width + 0.5
 		game._physics_process(DT)
-		check(dialogue.heard_events.has(failure) and not dialogue.heard_events.has(dialogue.Reaction.CHANNEL), "Failed rep should roll only the selected drill’s feedback: " + title)
+		check(dialogue.heard_events.has(failure) == (count != 2) and not dialogue.heard_events.has(dialogue.Reaction.CHANNEL), "Touch should never be diagnosed as an early 3v2 pass: " + title)
+		if count == 2:
+			choose(dialogue, "Run it again")
+			check_overlap_slide(game)
+		if count == 6: check_seven_on_five_reads(game)
 		if count != 6: choose(dialogue, "Choose another drill")
 		else: choose(dialogue, "Back to Freeplay")
 	check(course.open_freeplay() and game.supports.is_empty() and course.dummies.is_empty() and course.poles.is_empty(), "Leaving the overload should clear the practice pitch")
+
+func check_overlap_slide(game: Drill) -> void:
+	var course := game.course
+	var coach := game.practice_coach
+	game.player.position.z = course.DUEL_GATE.z - 1.0
+	game._physics_process(DT)
+	var point := course.defense.pressure
+	var other := course.dummies[1] if point == course.dummies[0] else course.dummies[0]
+	var passer := game.player
+	point.position = passer.position + Vector3.FORWARD
+	game.overlap_pass.watch_release(point, passer, Vector3.ZERO)
+	check(not game.overlap_pass.point, "A pass that fixed the defender must not earn the early-pass line")
+	point.position = passer.position + Vector3.FORWARD * 4.0
+	var side := signi(roundi(game.supports[0].runner.position.x - passer.position.x))
+	game.begin_pass(side, -1)
+	game.release_pass(0.22)
+	game.launch()
+	check(game.overlap_pass.point == point, "Opening pass should remember the unfixed point defender")
+	game.support = game.supports[0]
+	game.change_control()
+	game.secure_ball()
+	var receiver := game.player
+	check(not game.overlap_pass.slid_onto(point, receiver), "Receiver running into a stationary defender is not a slide")
+	point.position.x += 1.5 * side
+	check(not game.overlap_pass.slid_onto(other, receiver), "The receiver's own marker must not earn the early-pass line")
+	check(game.overlap_pass.slid_onto(point, receiver), "Original defender sliding across on either side should count")
+	game.overlap_pass.time_left = 0.0
+	check(not game.overlap_pass.slid_onto(point, receiver), "An eventual chase tackle should not count")
+	game.overlap_pass.time_left = 0.5
+	point.position = receiver.position + Vector3.FORWARD * 0.5
+	coach.quiet_rep = false
+	game.begin_tackle(Vector3.FORWARD, point)
+	for tick in 480:
+		game._physics_process(DT)
+		if coach.visible: break
+	check(coach.visible and coach.heard_events.has(coach.Reaction.WORK_THE_OVERLAP_FAILURE), "A confirmed slide tackle should offer Tama's early-pass line")
+
+func check_seven_on_five_reads(game: Drill) -> void:
+	var guards := game.course.dummies
+	var at := Vector3(4, 0, -43)
+	var read := game.SevenOnFiveRead.new()
+	for i in guards.size(): guards[i].position = at + Vector3(i - 2, 0, -1)
+	for i in game.supports.size(): game.supports[i].runner.position = at + Vector3(-5 - i, 0, 2)
+	check(read.tackle_read(at, guards, game.supports) == game.PracticeCoach.TackleRead.CROWD, "Crowded 7v5 contact with spare runners wide should get the crowd line")
+	for mate in game.supports: mate.runner.position = at
+	check(read.tackle_read(at, guards, game.supports) == game.PracticeCoach.TackleRead.OTHER, "Crowded contact alone does not prove an overlap")
+	for mate in game.supports: mate.runner.position = at + Vector3(-6, 0, 2)
+	for x: float in [4.0, 0.0, 4.0]: read.observe(DT, x, guards)
+	check(read.tackle_read(at, guards, game.supports) == game.PracticeCoach.TackleRead.BACK_IN_TRAFFIC, "Coming back into the bunch with space opposite should get the traffic line")
+	for side: int in [-1, 1]:
+		read = game.SevenOnFiveRead.new()
+		read.released(at, side, guards)
+		var middle := at + Vector3.RIGHT * 5 * side
+		read.caught(middle)
+		check(not read.drifting(middle, guards), "One pass is insufficient for a drifting line")
+		read.released(middle, side, guards)
+		var outside := middle + Vector3.RIGHT * 5 * side
+		read.caught(outside)
+		for i in 4: guards[i].position.x += side
+		check(not read.drifting(outside, guards), "Four drifting defenders do not make a five-man drift")
+		guards[4].position.x += side
+		check(read.tackle_read(outside, guards, game.supports) == game.PracticeCoach.TackleRead.DRIFT, "Two passes tracking all five defenders should get the drift line")
+		read.observe(read.RECENT_PLAY + DT, outside.x, guards)
+		check(not read.drifting(outside, guards), "Drift feedback should expire after play moves on")
 
 func check_slideshow(menu: Control) -> void:
 	var slides = menu.get_node("Wallpaper")
@@ -370,6 +479,8 @@ func replay() -> void:
 	game.menu.appearance.settings_path = model_fixture
 	game.menu.progress_file = "user://temporary-rugbylabs-test-lesson.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.menu.progress_file))
+	# This replay drives a pitch-relative route regardless of the local player's saved camera.
+	game.camera_settings.settings_path = "user://pitch-replay-%d.cfg" % OS.get_process_id()
 	root.add_child(game)
 	game.set_physics_process(false)
 	var menu: Control = game.menu

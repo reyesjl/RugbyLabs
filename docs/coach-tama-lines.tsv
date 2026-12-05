@@ -3,13 +3,17 @@ channel_cricket.mp3	[dryly] You’re with the cricket club now. See you in March
 channel_wing.mp3	[amused] I’ll put you down for the wing. Other side of the pole next time.
 draw_and_pass_briefing.mp3	[conversationally] Two on one. Even the bloke mowing the pitch knows when to give it. Run at him like you fancy scoring. If he comes in for you, give it to your mate. If he stays out, go score.
 draw_and_pass_failure.mp3	[encouragingly] You had him, mate. That was the time to give it.
+draw_and_pass_no_pass.mp3	[dryly] Two on one, mate. You took the one bloke who could tackle you.
 duel_briefing.mp3	[conversationally] See those yellow poles? Carry it through there. He’s five metres out. See if you can get past him and put it down.
 exchange_invite.mp3	[warmly] Go on, then.
 exchange_miss.mp3	[dryly] That’ll be yours, then.
 exchange_stories.mp3	[playfully] All right, I’ll tell you everything. Keep ’em coming.
 exchange_whistle.mp3	[conversationally] First thing you should know. I bought this whistle. Nobody appointed me.
 find_the_space_briefing.mp3	[conversationally] Seven on five. Move the ball, make them chase. Get a few of them to commit, then have a go where there’s space.
+find_the_space_crowd.mp3	[dryly] You found all five of ’em. Have a look where they came from.
+find_the_space_drift.mp3	[encouragingly] They’re all jogging sideways with you. Someone straighten up. Give ’em a decision.
 find_the_space_failure.mp3	[encouragingly] You got them chasing, mate. Next time, look up. Where’s the space now?
+find_the_space_traffic.mp3	[encouragingly] You got them chasing, mate. Now look back the other way and find the space!
 freeplay_drop.mp3	[amused] Three points. Crowd of one. We went wild.
 greeting.wav	[warmly] Morning. What do you want to work on?
 greeting_another_one.mp3	[warmly] Another one? Go on, then.
@@ -74,3 +78,4 @@ try_truck_shortest.mp3	[dryly] Fair enough. Shortest way there.
 try_whistle.mp3	[dryly] Well done. Lucky I’m in charge of the whistle.
 work_the_overlap_briefing.mp3	[conversationally] Three on two. Same idea, mate. Run at the first bloke like you fancy scoring. Soon as he takes you, give it. Now your mate’s got a two on one. See if he was listening.
 work_the_overlap_failure.mp3	[encouragingly] See how he got to your mate? Make him take you first. Then they’ve got two on one.
+work_the_overlap_no_pass.mp3	[dryly] Planning to beat both of ’em, were you? Draw the first one. Your mates can sort the second.

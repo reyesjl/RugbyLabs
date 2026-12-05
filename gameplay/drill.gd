@@ -48,6 +48,10 @@ const FrontTackle = preload("res://gameplay/contact/front_tackle.gd")
 
 var tackle_went_out := false
 var tackle: FrontTackle
+var contact_starts: Dictionary[Course.GateDefender, Vector3] = {}
+var capsule_guard: Course.GateDefender
+var capsule_fraction := INF
+var manual_contact_guard: Course.GateDefender
 var square_contacts := 0
 var fend_age := INF
 var queued_fend_left := 0.0
@@ -106,6 +110,7 @@ var leap_deflected := false
 var velocity := Vector3.ZERO
 var retreat_time := 0.0
 var running := false
+var last_play_result := ""
 var pass_side := 0
 var pass_pose_side := 0
 var incoming_receiver: Runner
@@ -136,15 +141,22 @@ var kick_entry_yaw := 0.0
 var kick_aim_yaw := 0.0
 var kick_drop_from := Vector3.ZERO
 const TRY_ZONE := 6.0
-const DIVE_HOLD := 0.22
-const BIG_DIVE_HOLD := 0.50
+const DivePlant = preload("res://gameplay/contact/dive_plant.gd")
+const DIVE_HOLD := 0.15
+const BIG_DIVE_HOLD := 0.32
 var try_clip: StringName = &"TryStanding"
 const TryRecovery = preload("res://gameplay/contact/ground_recovery.gd")
 var try_travel_track := Travel.TRY_DIVE
 var try_travel_scale := 1.0
 var try_aim := Vector3.FORWARD
+var try_entry_line := Vector3.FORWARD
+var try_windup: StringName
+var try_plant_sample := 0.0
+var try_pose_yaw_offset := 0.0
+var try_hand_reach := 0.0
 var loose_diver: Course.GateDefender
 var loose_dive_start_time := 0.0
+var loose_plant_limit := PI
 var try_recovery: TryRecovery
 const SET_SWEEP_PERIOD := 1.70
 const RUSHED_SWEEP_PERIOD := 0.83
@@ -174,7 +186,10 @@ var scoop_side: int:
 	get: return possession.scoop_side
 var still_ball_time := 0.0
 var loose_y_device := -2
-var toe_play_held := false
+const TOE_HOLD := 0.15
+var toe_hold_time := 0.0
+var toe_runner: Runner
+const TOE_CONTACT_HEIGHT := 0.65
 var toe_cooldown := 0.0
 var toe_reach := 0.0
 var toe_leg := 0
@@ -189,6 +204,11 @@ var coach_prompt := preload("res://practice/coach/coach_prompt.gd").new()
 const PracticeCoach = preload("res://practice/coach/practice_coach.gd")
 var practice_coach := PracticeCoach.new()
 var duel_try_reaction := PracticeCoach.Reaction.TRY
+var duel_pass_released := false
+var duel_tackle_read := PracticeCoach.TackleRead.OTHER
+var overlap_pass := preload("res://practice/coach/overlap_pass_read.gd").new()
+const SevenOnFiveRead = preload("res://practice/coach/seven_on_five_read.gd")
+var seven_on_five: SevenOnFiveRead
 var camera_settings := preload("res://ui/menus/camera_settings.tscn").instantiate() as CameraSettings
 const TrainingMenu = preload("res://ui/menus/training_menu.gd")
 var menu: TrainingMenu:
@@ -240,6 +260,7 @@ func configure_power_meter() -> void:
 
 func _ready() -> void:
 	configure_power_meter()
+	get_viewport().size_changed.connect(resize_progress)
 	var environment := Environment.new()
 	var sky_material := ProceduralSkyMaterial.new()
 	sky_material.sky_top_color = Color("#527c9c")
@@ -254,7 +275,7 @@ func _ready() -> void:
 	environment.ambient_light_energy = 0.68
 	$Camera.environment = environment
 	add_child(Pitch.new())
-	course.progress_changed.connect($HUD/CourseProgress.set_text)
+	course.progress_changed.connect(set_course_progress)
 	add_child(course)
 	player.athlete_scene = athlete_scene if athlete_scene else load(menu.appearance.scene_path())
 	add_child(player)
@@ -303,10 +324,10 @@ func _ready() -> void:
 	menus.add_child(practice_coach)
 	$HUD.add_child(coach_prompt)
 	practice_coach.dismissed.connect(dismiss_coach)
-	practice_coach.add_drill("1 v 1 · Beat the defender", "One defender, five metres out. Beat them and ground the ball.", start_duel, practice_coach.DUEL_BRIEFING)
-	practice_coach.add_drill("2 v 1 · Draw and pass", "Carry through the poles with one teammate. Draw the defender, then pass or take the space yourself.", start_duel.bind(1), practice_coach.DRAW_AND_PASS_BRIEFING)
-	practice_coach.add_drill("3 v 2 · Work the overlap", "Three attackers, two defenders. Carry through the poles and move the ball into space to score.", start_duel.bind(2, 2), practice_coach.WORK_THE_OVERLAP_BRIEFING)
-	practice_coach.add_drill("7 v 5 · Find the space", "Seven attackers, five defenders. Draw the line and move the ball into the open channels.", start_duel.bind(6, 5), practice_coach.FIND_THE_SPACE_BRIEFING)
+	practice_coach.add_drill("1 v 1 · Beat the defender", "Get past one defender to score.", start_duel, practice_coach.DUEL_BRIEFING)
+	practice_coach.add_drill("2 v 1 · Draw and pass", "Make the defender choose who to tackle.", start_duel.bind(1), practice_coach.DRAW_AND_PASS_BRIEFING)
+	practice_coach.add_drill("3 v 2 · Work the overlap", "Create space for the outside runner.", start_duel.bind(2, 2), practice_coach.WORK_THE_OVERLAP_BRIEFING)
+	practice_coach.add_drill("7 v 5 · Find the space", "Pull the defence across to open a gap.", start_duel.bind(6, 5), practice_coach.FIND_THE_SPACE_BRIEFING)
 	landing_marker.animate = camera_settings.ring_motion.button_pressed
 	camera_settings.ring_motion.toggled.connect(func(enabled: bool): landing_marker.animate = enabled)
 	menu.resume_requested.connect(enter_pitch)
@@ -365,7 +386,7 @@ func start_course(chapter: int, next_course: Course) -> void:
 	course = next_course
 	tutorial_defense = preload("res://tutorials/tutorial_defense.gd").new()
 	tutorial.configure(chapter, course)
-	course.progress_changed.connect($HUD/CourseProgress.set_text)
+	course.progress_changed.connect(set_course_progress)
 	add_child(course)
 	wire_equipment_audio()
 	menu.current_chapter = chapter
@@ -535,8 +556,7 @@ func reset_support() -> void:
 	var count := supports.size()
 	var passing_lesson := tutorial.chapter == tutorial.PASSING
 	carrier_channel = player.position.x
-	var grid_back := course.grid_rect(course.grid_number).end.y - 0.5 if course.line_practice else INF
-	if course.duel_supports > 0: grid_back = Course.DUEL_GATE.z + 2.0
+	var grid_back := course.drill_back_line() - 0.5
 	var carrier_slot := course.duel_carrier_slot if course.duel != Course.Duel.OFF else 0
 	var left_channel := carrier_channel - carrier_slot * SupportRun.WIDTH
 	var channels := Vector2(left_channel, left_channel + count * SupportRun.WIDTH)
@@ -592,6 +612,10 @@ func track_carrier_colliders(dt := 0.0) -> void:
 		pitch_audio.update_boot(i, sole, velocity.length())
 
 func clear_carrier_controls() -> void:
+	loose_y_device = -2
+	toe_runner = null
+	toe_reach = 0.0
+	toe_cooldown = 0.0
 	queued_fend_left = 0.0
 	fend_contact.target = null
 	fend_contact.pushed = null
@@ -612,6 +636,9 @@ func clear_carrier_controls() -> void:
 	player.fend = 0.0
 
 func reset_drill(start := Vector3.ZERO, reset_equipment := true) -> void:
+	seven_on_five = SevenOnFiveRead.new() if course.duel_supports == 6 and course.duel != Course.Duel.OFF else null
+	overlap_pass.clear()
+	duel_tackle_read = PracticeCoach.TackleRead.OTHER
 	# Return the starter before the next drill resizes its support group.
 	if not sevens and player != starting_player:
 		for member in supports:
@@ -624,6 +651,9 @@ func reset_drill(start := Vector3.ZERO, reset_equipment := true) -> void:
 	if course.sideline: course.sideline.reset_observations()
 	try_recovery = null
 	loose_diver = null
+	capsule_guard = null
+	manual_contact_guard = null
+	contact_starts.clear()
 	tackle = null
 	fend_age = INF
 	loose_y_device = -2
@@ -631,12 +661,12 @@ func reset_drill(start := Vector3.ZERO, reset_equipment := true) -> void:
 	toe_reach = 0.0
 	try_scored = false
 	goal_pending = false
-	$HUD/Result.text = ""
+	last_play_result = ""
 	if reset_equipment:
 		course.reset()
 	else:
 		course.reset_defenders()
-		course.report_progress()
+	course.report_progress()
 	prepare_attackers()
 	player.leap_time = -1.0
 	player.skeleton.reset_bone_poses()
@@ -695,6 +725,7 @@ func hold_ball() -> void:
 func recall_ball() -> void:
 	if ball.freeze and phase != Phase.KICK_DROP_BALL:
 		return
+	if seven_on_five: seven_on_five = SevenOnFiveRead.new()
 	clear_incoming_pass()
 	var recovering_from_dive := phase in [Phase.GROUNDING, Phase.LOOSE_DIVE]
 	possession.begin_recall(player)
@@ -882,6 +913,26 @@ func enter_pitch() -> void:
 	for i in 2:
 		triggers_held[i] = pad >= 0 and Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT + i) > 0.30
 
+const COURSE_NOTICE_HOLD := 4.0
+const COURSE_NOTICE_FADE := 0.35
+var course_notice_left := 0.0
+
+func set_course_progress(copy: String) -> void:
+	var card: PanelContainer = $HUD/CourseProgress/Card
+	var caption: Label = card.get_node("Caption")
+	course_notice_left = 0.0 if copy.is_empty() else COURSE_NOTICE_HOLD + COURSE_NOTICE_FADE
+	card.modulate.a = 1.0
+	card.visible = not copy.is_empty()
+	if caption.text == copy: return
+	caption.text = copy
+	resize_progress()
+
+func resize_progress() -> void:
+	var caption: Label = $HUD/CourseProgress/Card/Caption
+	var font := caption.get_theme_font("font")
+	var width := font.get_multiline_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, caption.get_theme_font_size("font_size")).x
+	caption.custom_minimum_size.x = minf(ceilf(width) + 2.0, get_viewport().get_visible_rect().size.x * 0.42)
+
 func open_camera_settings() -> void:
 	menu.hide()
 	camera_settings.update_hint(tutorial_uses_pad)
@@ -903,6 +954,7 @@ func start_duel(briefing := false, support_runners := 0, defenders := 1) -> void
 	course.coach_whistle.stop()
 	practice_coach.begin_rep()
 	duel_try_reaction = PracticeCoach.Reaction.TRY
+	duel_pass_released = false
 	course.set_up_duel(briefing, support_runners, defenders)
 	course.duel = Course.Duel.READY
 	reset_drill(mode_start())
@@ -910,9 +962,13 @@ func start_duel(briefing := false, support_runners := 0, defenders := 1) -> void
 	$HUD/CourseProgress.show()
 	enter_pitch()
 
-func finish_duel(result: String) -> void:
+func finish_duel(result: String, carrier_tackled := false) -> void:
 	if practice_coach.visible: return
-	if not try_scored: practice_coach.failed_drill(course.duel_supports)
+	if not try_scored:
+		var read := duel_tackle_read if carrier_tackled else PracticeCoach.TackleRead.OTHER
+		if not carrier_tackled and seven_on_five and carrying_into_contact() and seven_on_five.drifting(player.position, course.dummies):
+			read = PracticeCoach.TackleRead.DRIFT
+		practice_coach.failed_drill(course.duel_supports, read)
 	play_whistle(START_WHISTLE)
 	PhysicsServer3D.space_set_active(get_world_3d().space, false)
 	$HUD.hide()
@@ -939,27 +995,75 @@ func check_duel() -> bool:
 		return true
 	if course.duel == Course.Duel.READY:
 		if not ball.freeze:
-			finish_duel("Carry the ball between the yellow poles")
+			finish_duel(Course.GATE_INSTRUCTION)
 			return true
 		if player.position.z <= Course.DUEL_GATE.z:
-			course.duel = Course.Duel.LIVE
-			course.report_progress()
+			course.start_live_play()
 	return false
 
 func _process(delta: float) -> void:
-	if $HUD.visible: update_player_marker(delta)
+	if $HUD.visible:
+		if course_notice_left > 0.0:
+			course_notice_left = maxf(0.0, course_notice_left - delta)
+			var card: PanelContainer = $HUD/CourseProgress/Card
+			card.modulate.a = smoothstep(0.0, COURSE_NOTICE_FADE, course_notice_left)
+			card.visible = course_notice_left > 0.0
+		update_player_marker(delta)
+		update_jump_prompt()
 	if course.freeplay and course.duel == Course.Duel.OFF and not in_menu():
 		if course.exchange.stage != course.exchange.Stage.IDLE:
 			coach_prompt.hide()
 			return
-		coach_prompt.present($Camera, course.coach.global_position + Vector3.UP * 2.05, can_talk_to_coach(), tutorial_uses_pad)
+		coach_prompt.present($Camera, course.coach.global_position + Vector3.UP * 2.05, can_talk_to_coach(), tutorial_uses_pad, not ball.freeze)
+
+func update_jump_prompt() -> void:
+	var hint: PanelContainer = $HUD/JumpPrompt
+	if not loose_ball_prompt_available():
+		hint.hide()
+		return
+	var runner := prompted_jumper()
+	var aerial := runner != null
+	var low := false
+	if not runner and not receiving_input():
+		runner = controlled_runner()
+		low = runner != null and runner.leap_time < 0.0 and runner.to_local(ball.global_position).y <= TOE_CONTACT_HEIGHT and runner.global_position.distance_squared_to(ball.global_position) <= 4.0 ** 2
+	hint.visible = low or aerial
+	if not hint.visible: return
+	var motion := velocity
+	if sevens and sevens.defending():
+		var guard := tutorial_defense.selected
+		motion = Vector3(guard.speed_x, 0, guard.speed_z)
+	hint.get_node("Row/Controller").visible = tutorial_uses_pad
+	hint.get_node("Row/Keyboard").visible = not tutorial_uses_pad
+	hint.get_node("Row/Action").text = "Hold to grubber" if low else "Jump catch"
+	hint.get_node("Row/Action").self_modulate = Color("#ffdc70") if not low and runner.jump_correction(ball, motion).is_finite() else Color("#c8c8c8")
+
+func loose_ball_prompt_available() -> bool:
+	if not contestable_flight() or ball.freeze or tutorial.chapter >= 0 or in_menu(): return false
+	if sevens and sevens.stage == sevens.Stage.RESTART:
+		return sevens.kicks.stage == sevens.kicks.Stage.RESTART_AIR and ball.position.z >= 10.0
+	return true
+
+func prompted_jumper() -> Runner:
+	if not loose_ball_prompt_available(): return null
+	var runner := controlled_runner()
+	if not runner or runner.leap_time >= 0.0 or not ball_above_head(runner): return null
+	# Give the chaser time to read a high kick before it comes down.
+	if ball.global_position.y < 3.0 and (ball.linear_velocity.y >= 0.0 or not runner.can_jump_for(ball)): return null
+	var t := ball.time_to_catch_height(runner.global_position.y + Runner.HIGH_GRIP_HEIGHT)
+	if t <= 0.0: return null
+	var intercept := (ball.global_position + ball.linear_velocity * t - runner.global_position).slide(Vector3.UP)
+	if intercept.length() > runner.sprint_speed() * t + Runner.JUMP_ASSIST_REACH: return null
+	if sevens and sevens.defending():
+		return runner if tutorial_defense.selected.available_to_track() else null
+	return null if (receiving_input() and incoming_receiver != runner) or loose_y_device != -2 else runner
 
 func _unhandled_input(event: InputEvent) -> void:
 	if in_menu(): return
 	if event.is_pressed() and not event.is_echo():
 		var interact: bool = event is InputEventKey and event.physical_keycode == KEY_ENTER
 		if event is InputEventJoypadButton:
-			interact = event.device == pad and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_LEFT_STICK]
+			interact = event.device == pad and (event.button_index == JOY_BUTTON_LEFT_STICK or (event.button_index == JOY_BUTTON_A and ball.freeze))
 		if interact and can_talk_to_coach():
 			course.exchange.reset()
 			PhysicsServer3D.space_set_active(get_world_3d().space, false)
@@ -1033,7 +1137,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			JOY_BUTTON_A:
 				if receiving_input():
 					kick_input(event.pressed, pad, Runner.Kick.PUNT)
-				elif phase in [Phase.FLIGHT, Phase.TRY_LOOSE, Phase.KICK_CHASE] or phase == Phase.TRY_READY or (phase == Phase.CARRY and event.pressed and can_start_try(move_input(), punt_modifier)):
+				elif phase in [Phase.FLIGHT, Phase.TRY_LOOSE, Phase.KICK_CHASE] or phase == Phase.TRY_READY or (phase == Phase.CARRY and event.pressed and can_start_try(punt_modifier)):
 					try_input(event.pressed, pad)
 				else:
 					kick_input(event.pressed, pad, Runner.Kick.PUNT)
@@ -1166,25 +1270,53 @@ func is_fend_gesture(stick: Vector2) -> bool:
 	return stick.y >= 0.24 and absf(stick.x) * 0.90 <= stick.y
 
 func carrying_into_contact() -> bool:
-	return possession.carrying_into_contact()
+	return possession.carrying_into_contact() or (phase == Phase.GROUNDING and ball.freeze and not try_scored and not try_recovery and not loose_diver)
 
-func second_tackler(first: Course.GateDefender) -> Course.GateDefender:
-	if not first.available_to_track() or first.wrong_foot_time >= 0.0: return null
-	var lead := player.to_local(first.global_position)
-	if absf(lead.x) < 0.15 or lead.z > 0.30: return null
+func second_tackler(first: Course.GateDefender, late_helper: Course.GateDefender = null) -> Course.GateDefender:
+	if not late_helper and not first.available_to_track(): return null
+	if first.dive_time >= 0.0 or first.wrong_foot_time >= 0.0: return null
+	# The carrier root travels with the wrap. Keep the original shoulder when
+	# assessing a later arrival, even after that root has passed the point.
+	var lead := player.global_basis.inverse() * (first.global_position - tackle.entry_position) if late_helper else player.to_local(first.global_position)
+	if lead.z > 0.30: return null
 	var closest := 1.15
 	var partner: Course.GateDefender
 	for guard in course.dummies:
+		if late_helper and guard != late_helper: continue
 		if guard == first or not guard.available_to_track() or guard.wrong_foot_time >= 0.0: continue
 		var offset := player.to_local(guard.global_position)
-		if offset.x * signf(lead.x) > -0.18 or offset.z > 0.30: continue
+		if offset.z > 0.30 or absf(offset.x) < 0.18: continue
+		if absf(lead.x) >= 0.15 and lead.x * offset.x >= 0.0: continue
+		if absf(lead.x) < 0.15 and guard != course.defense.seam_helper: continue
 		var gap := (player.global_position - guard.global_position).slide(Vector3.UP)
 		if gap.length() >= closest or (-guard.athlete.global_basis.z).dot(gap.normalized()) < 0.10: continue
 		closest = gap.length()
 		partner = guard
 	return partner
 
+func missed_pass_at_contact() -> bool:
+	if course.duel != Course.Duel.LIVE or duel_pass_released: return false
+	if course.duel_supports != 2: return course.duel_supports == 1
+	for member in supports:
+		if not (SupportRun.on_pass_side(player, member.runner, -1) or SupportRun.on_pass_side(player, member.runner, 1)):
+			return false
+	return supports.size() == 2
+
 func begin_tackle(approach: Vector3, guard: Course.GateDefender) -> void:
+	if phase == Phase.GROUNDING and diving and not is_zero_approx(try_pose_yaw_offset):
+		# The scoring take turns its rig across the travel axis. Hand that live
+		# pose to the wrap while restoring the true heading for both paired roles.
+		var rig := player.skeleton
+		var hip := rig.global_transform * rig.get_bone_global_pose(player.pelvis)
+		var grip := player.ball_socket.global_transform
+		player.rotation.y = atan2(-try_aim.x, -try_aim.z)
+		rig.set_bone_global_pose(player.pelvis, rig.global_transform.affine_inverse() * hip)
+		player.ball_socket.global_transform = grip
+	duel_tackle_read = PracticeCoach.TackleRead.OTHER
+	if missed_pass_at_contact(): duel_tackle_read = PracticeCoach.TackleRead.NO_PASS
+	elif overlap_pass.slid_onto(guard, player): duel_tackle_read = PracticeCoach.TackleRead.EARLY_PASS
+	elif seven_on_five: duel_tackle_read = seven_on_five.tackle_read(player.position, course.dummies, supports)
+	overlap_pass.clear()
 	tackle_went_out = false
 	down_line.clear()
 	var finish := FrontTackle.contact_finish(player, guard.global_position, approach, square_contacts)
@@ -1245,6 +1377,8 @@ func _physics_process(dt: float) -> void:
 			camera_settings.tick_editor(dt, pad)
 			update_camera(1.0-exp(-8.0*dt))
 		return
+	if loose_y_device != -2: toe_hold_time += dt
+	toe_cooldown = maxf(0.0, toe_cooldown - dt)
 	if course.freeplay:
 		var look_at_point := Vector3.INF
 		var eye := course.sideline.global_position
@@ -1265,6 +1399,7 @@ func _physics_process(dt: float) -> void:
 			if watching_miss:
 				course.exchange.turn_toward(ball.position, dt)
 		course.face_practice_player(player.global_position, dt, watching_miss)
+	begin_contact_frame()
 	if sevens and not sevens.tick(self, dt): return
 	if course.duel != Course.Duel.OFF and not try_scored and phase not in [Phase.TACKLED, Phase.DEFENDER_GATHER] and check_duel(): return
 	if tutorial.chapter >= 0 and not tutorial.finished and not (tutorial.chapter == tutorial.TACKLING and tackle):
@@ -1280,11 +1415,26 @@ func _physics_process(dt: float) -> void:
 				present_tutorial()
 				return
 	advance_stamina(dt)
+	if seven_on_five and course.duel == Course.Duel.LIVE and (carrying_into_contact() or phase == Phase.FLIGHT):
+		seven_on_five.observe(dt, ball.position.x if phase == Phase.FLIGHT else player.position.x, course.dummies)
+	if overlap_pass.point:
+		if phase != Phase.FLIGHT and not carrying_into_contact():
+			overlap_pass.clear()
+		elif overlap_pass.receiver:
+			overlap_pass.time_left -= dt
+			if overlap_pass.time_left <= 0.0: overlap_pass.clear()
 	if phase == Phase.DEFENDER_GATHER:
 		finish_defensive_gather(dt)
 		update_camera(1.0 - exp(-8.0 * dt))
 		return
 	if phase == Phase.TACKLED:
+		var helper := course.defense.seam_helper
+		if helper and (tackle.assist or tackle.time - tackle.contact > course.defense.JOIN_WINDOW):
+			course.defense.seam_helper = null
+		elif helper and course.defense.pressure and tackle.tackler.actor == course.defense.pressure.athlete:
+			if second_tackler(course.defense.pressure, helper):
+				tackle.join_wrap(helper.preparation)
+				helper.in_tackle = true
 		var before := tackle.time
 		var was_released := tackle.ball_released
 		var recovered := tackle.advance(dt)
@@ -1302,7 +1452,7 @@ func _physics_process(dt: float) -> void:
 				award_grounded_try(tackle.turf_contact)
 		if course.duel == Course.Duel.LIVE and tackle.ball_released and not was_released and not try_scored:
 			if course.duel_supports == 0: practice_coach.react(practice_coach.Reaction.TACKLED)
-			else: practice_coach.failed_drill(course.duel_supports)
+			else: practice_coach.failed_drill(course.duel_supports, duel_tackle_read)
 		if before < tackle.grounded and tackle.time >= tackle.grounded:
 			var hip := player.skeleton.to_global(player.joint_position(player.pelvis))
 			pitch_audio.tackle_ground(Vector3(hip.x, player.global_position.y, hip.z))
@@ -1327,7 +1477,7 @@ func _physics_process(dt: float) -> void:
 					tutorial.tackle_round = tutorial.TackleRound.SIDELINE if was_dive else tutorial.TackleRound.DIVE
 					tutorial.retries_left = tutorial.retry_limit()
 					restart_attempt(true)
-			elif course.duel != Course.Duel.OFF: finish_duel("Tackled")
+			elif course.duel != Course.Duel.OFF: finish_duel("Tackled", true)
 			elif sevens: sevens.after_tackle(self)
 			else: reset_drill(mode_start(), false)
 		update_camera(1.0-exp(-8.0*dt))
@@ -1389,13 +1539,7 @@ func _physics_process(dt: float) -> void:
 		# Track the hips during the reach, then hold this pitch point through push-off.
 		place_cut_foot()
 	advance_course(dt)
-	if carrying_into_contact() and not player.committed_to_jump():
-		for guard in course.dummies:
-			if sevens and sevens.defending() and guard == tutorial_defense.selected: continue
-			if guard.waiting_for_clearance or guard.athlete.committed_to_jump(): continue
-			if guard.reached_in_pursuit(player) or guard.dive_reaches(player) or guard.closed_on(player, phase == Phase.SECURE):
-				begin_tackle(velocity, guard)
-				return
+	if carrying_into_contact() and resolve_tackle_contact(): return
 	if course.duel == Course.Duel.LIVE and phase == Phase.CARRY:
 		var stepping := step_elapsed < STEP_TIME
 		var guard := course.defender
@@ -1433,24 +1577,83 @@ func _physics_process(dt: float) -> void:
 func check_grid_boundary() -> bool:
 	var rect := course.grid_rect(course.grid_number)
 	var at := player.position if ball.freeze else ball.position
-	if absf(at.x) > rect.end.x or at.z > rect.end.y:
+	if absf(at.x) > rect.end.x or at.z > course.drill_back_line():
 		reset_drill(mode_start(), false)
-		$HUD/Result.text = "Out · retry"
+		last_play_result = "Out · retry"
 		return true
 	if not carrying_into_contact() or player.position.z > rect.position.y: return false
 	var completed := course.grid_number
 	if course.circuit: course.set_grid((completed + 1) % Course.GRID_COUNT)
 	reset_drill(mode_start(), false)
 	if completed == 0:
-		$HUD/Result.text = "Line break complete"
+		last_play_result = "Line break complete"
 	elif course.circuit and completed == Course.GRID_COUNT - 1:
-		$HUD/Result.text = "Circuit complete"
+		last_play_result = "Circuit complete"
 	else:
-		$HUD/Result.text = "%d v %d complete" % [completed + 1, completed]
+		last_play_result = "%d v %d complete" % [completed + 1, completed]
 	return true
 
 func contestable_flight() -> bool:
 	return possession.contestable_flight()
+
+# Relative starts let standing reaches, swept arms and grounding use one tick clock.
+func begin_contact_frame() -> void:
+	capsule_guard = null
+	capsule_fraction = INF
+	manual_contact_guard = null
+	contact_starts.clear()
+	for guard in course.dummies:
+		contact_starts[guard] = (player.position - guard.position).slide(Vector3.UP)
+
+func standing_reach_fraction(guard: Course.GateDefender, radius: float) -> float:
+	var end := (player.position - guard.position).slide(Vector3.UP)
+	if not contact_starts.has(guard): return 1.0
+	var start := contact_starts[guard]
+	if start.length_squared() <= radius * radius: return 0.0
+	var change := end - start
+	var length_squared := change.length_squared()
+	if length_squared < 0.0000001: return 1.0
+	var approach := -start.dot(change)
+	var discriminant := approach * approach - length_squared * (start.length_squared() - radius * radius)
+	return clampf((approach - sqrt(maxf(0.0, discriminant))) / length_squared, 0.0, 1.0)
+
+func resolve_tackle_contact(before := INF) -> bool:
+	if player.committed_to_jump(): return false
+	var first: Course.GateDefender
+	var earliest := before
+	var nearest := INF
+	var glance: Course.GateDefender
+	var first_glance := before
+	for guard in course.dummies:
+		if guard.waiting_for_clearance or guard.athlete.committed_to_jump(): continue
+		var when := capsule_fraction if guard == capsule_guard else INF
+		if guard.dive_reaches(player):
+			when = minf(when, guard.dive_contact.fraction)
+		elif guard == manual_contact_guard:
+			if guard.available_to_track() and tutorial_defense.standing_reaches(player, jockey_held()):
+				when = minf(when, standing_reach_fraction(guard, 0.72 if guard.chasing else 0.90))
+		elif guard.reached_in_pursuit(player):
+			when = minf(when, standing_reach_fraction(guard, 0.72))
+		elif guard.closed_on(player, phase == Phase.SECURE):
+			when = minf(when, standing_reach_fraction(guard, 0.71))
+		var brush := guard.glancing_fraction(player)
+		if brush < before:
+			if brush < first_glance or (brush == first_glance and guard.get_instance_id() < glance.get_instance_id()):
+				first_glance = brush
+				glance = guard
+		if not is_finite(when) or when >= before: continue
+		var distance := guard.position.distance_squared_to(player.position)
+		if when < earliest or (when == earliest and (distance < nearest or (distance == nearest and guard.get_instance_id() < first.get_instance_id()))):
+			first = guard
+			earliest = when
+			nearest = distance
+	if not first:
+		if glance:
+			for guard in course.dummies:
+				guard.try_glancing_contact(player, before, guard == glance)
+		return false
+	begin_tackle(velocity, first)
+	return true
 
 func advance_course(dt: float) -> void:
 	if course.use_channels and carrying_into_contact(): exchange_occupied_channel()
@@ -1476,11 +1679,11 @@ func advance_course(dt: float) -> void:
 		member.advance(dt, origin, line_motion, pass_live, point, course.use_channels or tutorial.chapter == tutorial.PASSING)
 	var manual_guard := tutorial_defense.selected if sevens and sevens.defending() else null
 	if phase == Phase.LOOSE_DIVE and loose_diver: manual_guard = loose_diver
-	defense_update.advance(dt, course, player, velocity, pass_live, manual_guard,
+	defense_update.advance(dt, course, player, velocity, pass_live, carrying_into_contact(), manual_guard, capsule_guard,
 			fend_age, step_elapsed if step_elapsed < STEP_TIME else INF, step_entry_velocity)
 	course.advance(dt, player.position, manual_guard)
 
-func assign_kick_chase(target: Vector3) -> void:
+func assign_kick_chase(target: Vector3, kicker := player) -> void:
 	if course.open_freeplay():
 		course.exchange.receive_kick(self, target)
 		course.sideline.kicked(kick_kind, ball.position, ball.linear_velocity.y, course.exchange.stage == course.exchange.Stage.TRACK, course.exchange.exchanges > 0)
@@ -1490,7 +1693,7 @@ func assign_kick_chase(target: Vector3) -> void:
 	for guard in course.dummies:
 		guard.fielding.pickup_dip = 0.0
 		guard.fielding.scoop_hand = 0
-	released_by = player
+	released_by = kicker
 	kick_chaser = player
 	var nearest_channel := INF
 	for member in supports:
@@ -1563,9 +1766,10 @@ func move_on_pitch(displacement: Vector3) -> Vector3:
 	var fended := fended_defender()
 	if fended:
 		displacement = fend_displacement(fended, displacement, step_dt)
-	var remaining := Pitch.constrain_carrier(player.position, displacement) - player.position
+	var remaining := Pitch.constrain_carrier(player.position, displacement, course.open_freeplay()) - player.position
 	var carry_velocity := Vector3.ZERO
 	var floor_y := player.position.y
+	var time_left := 1.0
 	for slide in 3:
 		if remaining.length_squared() < 0.00000001:
 			break
@@ -1577,6 +1781,7 @@ func move_on_pitch(displacement: Vector3) -> Vector3:
 				var reach_hit := player.move_and_collide(drive_forward * BUMP_SHOULDER_REACH, true, 0.002)
 				if reach_hit: try_bump_defender(reach_hit, remaining / step_dt)
 			break
+		time_left *= clampf(hit.get_remainder().length() / remaining.length(), 0.0, 1.0)
 		var normal := hit.get_normal().slide(Vector3.UP).normalized()
 		if normal.is_zero_approx():
 			break
@@ -1587,20 +1792,22 @@ func move_on_pitch(displacement: Vector3) -> Vector3:
 			if guard and (player.committed_to_jump() or guard.athlete.committed_to_jump()):
 				remaining = hit.get_remainder().slide(normal).slide(Vector3.UP)
 				continue
-			if guard and (course.use_channels or course.duel != Course.Duel.OFF or phase == Phase.KICK_CHASE) and not carrying_into_contact():
+			if guard and (course.use_channels or course.duel != Course.Duel.OFF or phase in [Phase.KICK_CHASE, Phase.GROUNDING]) and not carrying_into_contact():
 				remaining = hit.get_remainder().slide(normal).slide(Vector3.UP)
 				continue
 			if guard and facing_contact and carrying_into_contact() and guard.approaching_from_front(player.position - dummy.position, remaining / step_dt):
 				if not try_bump_defender(hit, remaining / step_dt):
-					begin_tackle(remaining / step_dt, guard)
+					capsule_guard = guard
+					capsule_fraction = 1.0 - time_left
 					break
 				remaining = hit.get_remainder()
 				continue
-			if guard and guard.free_tracking and guard.available_to_track() and guard.wrong_foot_time < 0.0:
+			if guard and carrying_into_contact() and guard.free_tracking and guard.available_to_track() and guard.wrong_foot_time < 0.0:
 				# Rear contact still requires pursuit, independently of the wrap animation.
 				var behind := FrontTackle.rear_alignment(player, guard.global_position)
 				if behind > -FrontTackle.REAR_ALIGNMENT and (behind < FrontTackle.REAR_ALIGNMENT or guard.chasing):
-					begin_tackle(remaining / step_dt, guard)
+					capsule_guard = guard
+					capsule_fraction = 1.0 - time_left
 					break
 			dummy.knock_over(hit.get_position(), remaining.project(normal) / step_dt)
 			remaining = hit.get_remainder()
@@ -1692,7 +1899,7 @@ func move_carrier(dt: float, input: Vector2) -> void:
 	elif target.length_squared() > velocity.length_squared():
 		# Build the last few metres per second more gradually on a committed run.
 		var speed_along_run := velocity.dot(target.normalized())
-		acceleration = lerpf(RUN_ACCELERATION, TOP_END_ACCELERATION, smoothstep(3.4, 6.4, speed_along_run))
+		acceleration = running_acceleration(speed_along_run)
 	if phase == Phase.CARRY and fended_defender():
 		var track := Travel.FEND_SIDE if player.counter_clip.begins_with("FendCarrierSide") else Travel.FEND
 		var travel := action_velocity(track, Runner.FEND_PLANT_TIME + player.counter_time, dt)
@@ -1717,7 +1924,7 @@ func move_carrier(dt: float, input: Vector2) -> void:
 	var previous := player.position
 	velocity = velocity.move_toward(target, acceleration * dt)
 	var carry_velocity := move_on_pitch(velocity * dt)
-	if phase == Phase.TACKLED: return
+	if capsule_guard: return
 	var actual := (player.position - previous) / dt
 	var speed := actual.length()
 	var committed := requested.length() >= RUN_ENTER_SPEED
@@ -1760,7 +1967,8 @@ func throw_extension(elapsed: float) -> float:
 
 func update_pass(dt: float, movement: Vector3) -> void:
 	player.advance_catch_leap(dt)
-	toe_cooldown = maxf(0.0, toe_cooldown - dt)
+	if loose_y_device != -2 and toe_runner and toe_runner != player and toe_runner == controlled_runner() and contestable_flight() and not ball.freeze and toe_hold_time >= TOE_HOLD and toe_cooldown <= 0.0:
+		if play_ground_ball(toe_runner, tutorial_defense.movement, dt): return
 	advance_ball_action(dt, movement)
 	update_ball_gaze(dt, movement)
 
@@ -1782,7 +1990,7 @@ func update_ball_gaze(dt: float, movement: Vector3) -> void:
 	elif phase == Phase.SECURE:
 		attention = 1.0 - smoothstep(0.0, 0.24, phase_time)
 	if attention > 0.0 or not player.ball_look.is_zero_approx():
-		player.look_at_ball(ball.global_position, attention, dt)
+		player.look_at_ball(ball.global_position, attention, dt, phase == Phase.KICK_CHASE and not ball.landed)
 
 func update_preload_meter() -> void:
 	if pending_action.kind == ReceivingAction.Kind.KICK and pending_action.choice == Runner.Kick.DROP_GOAL:
@@ -1886,6 +2094,7 @@ func advance_ball_action(dt: float, movement: Vector3) -> void:
 		if tutorial.chapter == tutorial.PASSING and ball.landed:
 			tutorial.fail_attempt("Pass dropped")
 			return
+		if ball.landed and (nearby_support_gather(dt) or nearby_guard_gather(dt)): return
 		# A released pass has to leave the hands before it becomes a loose ball.
 		var closing := (movement - ball.linear_velocity).dot(ball.global_position - player.global_position) > 0.0
 		if (player != released_by or ball.landed or (phase_time > 0.32 and (closing or ball.linear_velocity.y <= 0.0))) and try_receive(dt):
@@ -1896,18 +2105,16 @@ func field_pass_aim() -> Vector3:
 	return Passing.aim(pass_side, power)
 
 # Upfield (-Z) is the attacking direction for this solo drill.
-func can_start_try(steering := Vector2.ZERO, punt_requested := false) -> bool:
+func can_start_try(punt_requested := false) -> bool:
 	if player.leap_time >= 0.0:
 		return false
 	if player.position.z <= -Pitch.HALF_LENGTH:
 		return Pitch.in_attacking_in_goal(player.position)
 	if punt_requested or player.position.z > -Pitch.HALF_LENGTH + TRY_ZONE:
 		return false
-	if steering.length() > 0.25 and steering.normalized().y >= -0.50:
-		return false
 	if velocity.length() < 0.35:
 		return false
-	return velocity.normalized().z < -0.50
+	return velocity.normalized().z < -0.25
 
 func try_input(pressed: bool, device: int) -> void:
 	if pressed and phase in [Phase.FLIGHT, Phase.TRY_LOOSE, Phase.KICK_CHASE]:
@@ -1922,28 +2129,25 @@ func try_input(pressed: bool, device: int) -> void:
 		if velocity.length() > 0.35:
 			player.rotation.y = atan2(-velocity.x, -velocity.z)
 		try_aim = -player.basis.z
-		sample_try_aim()
+		try_entry_line = try_aim
+		try_hand_reach = 0.0
 		try_clip = &"TryRunning" if velocity.length() >= 1.6 else &"TryStanding"
-		try_load = 0.035
+		try_windup = try_clip
+		try_plant_sample = 0.0
+		try_load = 0.18
 		show_power(0.0)
 		player.pose_try(0.0, velocity, try_clip, 0.0, try_load, true)
 		hold_ball()
-		$HUD/Result.text = ""
+		last_play_result = ""
 	elif not pressed and phase == Phase.TRY_READY and charge_device == device:
 		begin_grounding(phase_time + 0.00001)
-
-func sample_try_aim() -> void:
-	if charge_device < -1: return # CPU groundings use the carrier's heading.
-	var stick := move_input()
-	if not stick.is_zero_approx():
-		try_aim = Vector3(stick.x, 0, stick.y).normalized()
 
 func begin_grounding(held: float) -> void:
 	diving = held >= DIVE_HOLD
 	if diving:
-		sample_try_aim()
+		player.try_plant_grip = player.ball_socket.transform
 		var metres := maxf(0.0, player.position.z + Pitch.HALF_LENGTH)
-		if held >= BIG_DIVE_HOLD:
+		if held >= BIG_DIVE_HOLD and velocity.length() >= 2.4:
 			try_clip = &"TryLongDive" if metres >= 2.0 else &"TryBigDive"
 		elif absf(try_aim.x) >= 0.45:
 			try_clip = &"TryReachDive"
@@ -1951,36 +2155,50 @@ func begin_grounding(held: float) -> void:
 			try_clip = &"TryLeftDive"
 		else:
 			try_clip = &"TryDive"
-		set_dive_travel(player, maxf(2.4, velocity.length()))
+		set_dive_travel(maxf(2.4, velocity.length()))
 	$HUD/PowerBar.hide()
 	possession.enter(Phase.GROUNDING)
+	if not diving: phase_time = try_plant_sample
 
-func set_dive_travel(runner: Runner, pace: float) -> void:
+func set_dive_travel(pace: float) -> void:
 	try_travel_track = DIVE_TRACKS[try_clip]
-	runner.rotation.y = atan2(-try_aim.x, -try_aim.z)
+	try_pose_yaw_offset = 0.0
 	# The big and reaching takes lean across the model axes. Turn the pose
 	# into the flight line while preserving the capture's forward speed.
 	if try_clip in [&"TryBigDive", &"TryReachDive", &"LooseDive"]:
 		var path := action_velocity(try_travel_track, 0, Runner.try_contact_time(try_clip))
-		runner.rotation.y -= atan2(-path.x, -path.z)
+		try_pose_yaw_offset = -atan2(-path.x, -path.z)
 	try_travel_scale = pace / -action_velocity(try_travel_track, 0.0, 1.0 / 15.0).z
 
 func begin_loose_dive(guard: Course.GateDefender = null) -> void:
 	if guard and not guard.available_to_track(): return
 	var runner := guard.athlete if guard else player
-	if ball.freeze or not ball.landed or ball.position.y > 0.38 or runner.committed_to_jump(): return
+	if ball.freeze or runner.leap_time >= 0.0: return
 	if goal_pending or (phase == Phase.TRY_LOOSE and try_scored): return
 	var touch := Runner.try_contact_time(&"LooseDive")
 	var roll := (1.0 - exp(-ball.roll_drag() * touch)) / ball.roll_drag()
-	var target := (ball.position + ball.linear_velocity * roll - runner.global_position).slide(Vector3.UP)
+	var target := (ball.position + ball.linear_velocity * (roll if ball.rolling_on_turf() else touch) - runner.global_position).slide(Vector3.UP)
 	var stick := move_input()
-	var aim := Vector3(stick.x, 0, stick.y).normalized() if not stick.is_zero_approx() else target.normalized()
+	var motion := Vector3(guard.speed_x, 0.0, guard.speed_z) if guard else velocity
+	var moving := motion.length() >= 1.6
+	try_entry_line = motion.normalized() if moving else -runner.global_basis.z
+	if target.length_squared() >= 0.55 ** 2 and target.length_squared() <= 4.0 ** 2:
+		var lead := Vector2(target.x, target.z).normalized()
+		try_entry_line = DivePlant.target(try_entry_line, lead, deg_to_rad(25.0)) if moving else target.normalized()
+	loose_plant_limit = deg_to_rad(35.0) if moving else PI
+	var aim := DivePlant.target(try_entry_line, stick, loose_plant_limit)
+	if moving:
+		# Keep reach prediction inside the arc we can actually plant into.
+		aim = DivePlant.target(motion.normalized(), Vector2(aim.x, aim.z), DivePlant.TURN_RATE * DivePlant.QUICK_PLANT)
 	var reach := target.dot(aim)
-	if reach < 0.55 or reach > 4.0 or (target - aim * reach).length() > 0.75: return
+	var height_at_reach := ball.position.y + ball.linear_velocity.y * touch - 0.5 * GRAVITY * touch * touch
+	var within_stride := reach >= 0.55 and reach <= 4.0 and (target - aim * reach).length() <= 0.75 and height_at_reach < 1.25
 	loose_diver = guard
 	possession.loose_dive_from = phase
 	loose_dive_start_time = phase_time
-	try_aim = aim
+	try_aim = motion.normalized() if moving else aim
+	try_windup = &""
+	try_hand_reach = 0.0
 	try_clip = &"LooseDive"
 	try_recovery = null
 	try_load = 0.035
@@ -1990,21 +2208,27 @@ func begin_loose_dive(guard: Course.GateDefender = null) -> void:
 	# At source pose 12 the two hands are about 0.72 m ahead of the hips.
 	var stride := -ACTION_TRAVEL.position_track_interpolate(Travel.LOOSE_DIVE, touch).z
 	var entry_pace := -action_velocity(Travel.LOOSE_DIVE, 0, 1.0 / 15.0).z
-	set_dive_travel(runner, clampf((reach - 0.72) / stride * entry_pace, 1.2, Runner.MAX_SPEED))
+	var pace := (reach - 0.72) / stride * entry_pace if within_stride else maxf(3.0, motion.length())
+	set_dive_travel(clampf(pace, 1.2, Runner.MAX_SPEED))
 	possession.enter(Phase.LOOSE_DIVE)
 
 func update_grounding(dt: float) -> void:
 	var previous_time := phase_time
 	phase_time += dt
 	if phase == Phase.TRY_READY:
-		sample_try_aim()
+		if charge_device >= -1:
+			try_aim = DivePlant.steer(try_aim, try_entry_line, move_input(), PI / 3.0, dt)
+		velocity = try_aim * velocity.length()
+		player.rotation.y = atan2(-try_aim.x, -try_aim.z)
 		show_power(phase_time / BIG_DIVE_HOLD)
-		try_load = lerpf(0.035, 0.31, smoothstep(0.0, DIVE_HOLD, phase_time))
+		try_load = lerpf(0.18, 0.80, smoothstep(0.0, BIG_DIVE_HOLD, phase_time))
+		try_plant_sample = minf(phase_time, BIG_DIVE_HOLD) * 0.55
 		move_on_pitch(velocity * dt)
 		if phase == Phase.TACKLED: return
 		advance_course(dt)
-		player.pose_try(dt, velocity, try_clip, 0.0, try_load, true)
+		player.pose_try(dt, velocity, try_clip, try_plant_sample, try_load, true)
 		hold_ball()
+		if resolve_tackle_contact(): return
 		if phase_time + 0.00001 >= BIG_DIVE_HOLD: begin_grounding(BIG_DIVE_HOLD)
 		return
 
@@ -2018,8 +2242,14 @@ func update_grounding(dt: float) -> void:
 			try_recovery = null
 			loose_diver = null
 			return
-	if phase == Phase.LOOSE_DIVE and not ball.freeze and possession.loose_dive_from == Phase.KICK_CHASE:
-		other_kick_fielders(dt)
+	if phase == Phase.LOOSE_DIVE and not ball.freeze:
+		if possession.loose_dive_from == Phase.KICK_CHASE:
+			other_kick_fielders(dt)
+		elif possession.loose_dive_from == Phase.FLIGHT and not contest_pass(dt):
+			if ball.landed:
+				if not nearby_support_gather(dt): nearby_guard_gather(dt)
+			elif support and support.runner != released_by and support.runner.leap_time < 0.0:
+				receive_support_air(dt)
 		if phase != Phase.LOOSE_DIVE:
 			try_recovery = null
 			loose_diver = null
@@ -2050,6 +2280,17 @@ func update_grounding(dt: float) -> void:
 	var duration := runner.action_clips[try_clip].length
 	var motion := velocity
 	if diving:
+		if try_clip == &"LooseDive":
+			var grounded_dt := clampf(DivePlant.QUICK_PLANT - previous_time, 0.0, dt)
+			var steer := move_input()
+			if steer.is_zero_approx(): steer = Vector2(try_entry_line.x, try_entry_line.z)
+			try_aim = DivePlant.steer(try_aim, try_entry_line, steer, loose_plant_limit, grounded_dt)
+		elif charge_device >= -1:
+			var side := try_aim.cross(Vector3.UP)
+			var stick := move_input()
+			var reach := Vector3(stick.x, 0, stick.y).dot(side) if phase_time <= Runner.try_contact_time(try_clip) else 0.0
+			try_hand_reach = move_toward(try_hand_reach, reach, dt * 7.0)
+		runner.rotation.y = rotate_toward(runner.rotation.y, atan2(-try_aim.x, -try_aim.z) + try_pose_yaw_offset, dt * 12.0)
 		motion = try_aim * -action_velocity(try_travel_track, maxf(0.0, phase_time - dt), dt).z * try_travel_scale
 	elif try_clip == &"TryStanding" or phase_time > Runner.try_contact_time(try_clip):
 		motion = velocity.move_toward(Vector3.ZERO, 9.0 * dt)
@@ -2062,7 +2303,9 @@ func update_grounding(dt: float) -> void:
 	advance_course(dt)
 	var blend := lerpf(try_load, 1.0, smoothstep(0.0, 0.12, phase_time))
 	if not diving: blend *= 1.0 - smoothstep(duration - 0.14, duration, phase_time)
-	runner.pose_try(dt, motion, try_clip, minf(phase_time, duration), blend, ball.freeze and not try_scored)
+	runner.pose_try(dt, motion, try_clip, minf(phase_time, duration), blend, ball.freeze and not try_scored and try_clip != &"LooseDive", try_hand_reach, try_windup if diving else &"", try_plant_sample)
+	if try_clip == &"LooseDive" and ball.freeze and not try_scored:
+		runner.carry_dive_gather(dt, phase_time)
 	# Play once as the hands enter the clip's turf-contact window, even on a missed dive.
 	var contact_time := Runner.try_contact_time(try_clip)
 	var landing_time := contact_time - (0.08 if try_clip == &"LooseDive" else 1.0 / 15.0)
@@ -2070,11 +2313,23 @@ func update_grounding(dt: float) -> void:
 		var hip := runner.skeleton.to_global(runner.joint_position(runner.pelvis))
 		pitch_audio.try_slide(Vector3(hip.x, runner.global_position.y, hip.z), motion.length())
 	if phase == Phase.LOOSE_DIVE and not ball.freeze:
-		if claim_dive_ball(runner, guard) and try_scored: return
+		if claim_dive_ball(runner, guard, dt) and try_scored: return
 	elif not try_scored:
+		var previous_ball := ball.global_position
 		ball.global_transform = runner.ball_socket.global_transform
 		var in_reach := phase_time >= contact_time - 1.0 / 15.0
-		if in_reach and ball.position.y <= ball.RADII.x + 0.015 and Pitch.in_attacking_in_goal(-ball.position if guard else ball.position):
+		var ground_height := ball.RADII.x + 0.015
+		var grounded := in_reach and ball.position.y <= ground_height and Pitch.in_attacking_in_goal(-ball.position if guard else ball.position)
+		if not guard and phase == Phase.GROUNDING:
+			var ground_fraction := INF
+			if grounded:
+				ground_fraction = clampf((contact_time - 1.0 / 15.0 - previous_time) / dt, 0.0, 1.0)
+				if previous_ball.y > ground_height and ball.position.y < previous_ball.y:
+					ground_fraction = maxf(ground_fraction, inverse_lerp(previous_ball.y, ball.position.y, ground_height))
+				if previous_ball.z > -Pitch.HALF_LENGTH and ball.position.z < previous_ball.z:
+					ground_fraction = maxf(ground_fraction, inverse_lerp(previous_ball.z, ball.position.z, -Pitch.HALF_LENGTH))
+			if resolve_tackle_contact(ground_fraction): return
+		if grounded:
 			if guard:
 				try_scored = true
 				sevens.try_awarded(self, -ball.position, 1 - sevens.attack)
@@ -2093,12 +2348,13 @@ func update_grounding(dt: float) -> void:
 		else:
 			finish_grounding()
 
-func claim_dive_ball(runner: Runner, guard: Course.GateDefender) -> bool:
-	var touch := Runner.try_contact_time(try_clip)
-	if phase_time < touch - 0.08 or phase_time > touch + 0.16: return false
+func claim_dive_ball(runner: Runner, guard: Course.GateDefender, dt: float) -> bool:
+	# Follow the arms from their extension through the slide. The oval can
+	# reach either hand before the recorded turf-contact pose.
+	if phase_time < 0.04: return false
 	var at := ball.global_position
-	if absf(at.x) >= Pitch.HALF_WIDTH or absf(at.z) >= Pitch.DEAD_BALL: return false
-	if not ball.landed or at.y > 0.20 or runner.to_global(runner.try_grip(try_clip)).distance_to(at) > 0.28: return false
+	if not course.open_freeplay() and (absf(at.x) >= Pitch.HALF_WIDTH or absf(at.z) >= Pitch.DEAD_BALL): return false
+	if not runner.reach_in_dive(ball, dt, phase_time): return false
 	var radius_y := (ball.RADII * (ball.global_basis.inverse() * Vector3.UP)).length()
 	var grounded := at.y <= radius_y + 0.015
 	clear_incoming_pass()
@@ -2117,7 +2373,7 @@ func claim_dive_ball(runner: Runner, guard: Course.GateDefender) -> bool:
 
 func award_grounded_try(at: Vector3) -> void:
 	try_scored = true
-	$HUD/Result.text = "Try   +5"
+	last_play_result = "Try   +5"
 	if course.duel == Course.Duel.LIVE: practice_coach.react(duel_try_reaction)
 	tutorial.grounded(at)
 	if sevens: sevens.try_awarded(self, at)
@@ -2132,7 +2388,7 @@ func finish_grounding() -> void:
 		possession.enter(Phase.TRY_LOOSE)
 	else:
 		rearm()
-		$HUD/Result.text = "No try"
+		last_play_result = "No try"
 
 func begin_drop_goal() -> void:
 	possession.enter(Phase.DROP_BOUNCE)
@@ -2165,12 +2421,12 @@ func update_drop_goal(dt: float, motion: Vector3) -> void:
 		if sevens: sevens.note_kick(ball.position)
 		goal_pending = absf(ball.position.z) < Pitch.HALF_LENGTH and absf(ball.position.x) < Pitch.HALF_WIDTH
 		if not goal_pending:
-			$HUD/Result.text = "Kick outside field of play"
+			last_play_result = "Kick outside field of play"
 		last_ball_at = ball.position
 	elif phase_time < 0.70 and drop_contacts < 2:
 		return
 	else:
-		$HUD/Result.text = "Missed the drop"
+		last_play_result = "Missed the drop"
 	impact_yaw = player.rotation.y
 	released_by = player
 	kick_chaser = null
@@ -2186,31 +2442,39 @@ func judge_drop_goal() -> void:
 			if sevens: sevens.drop_goal(self)
 			if course.open_freeplay(): course.sideline.comment(course.sideline.Event.GOAL)
 			play_whistle(START_WHISTLE)
-			$HUD/Result.text = "Drop goal   +3"
+			last_play_result = "Drop goal   +3"
 		Pitch.GoalFlight.WIDE_OR_LOW:
-			$HUD/Result.text = "Drop goal missed"
+			last_play_result = "Drop goal missed"
 		Pitch.GoalFlight.SHORT:
-			$HUD/Result.text = "Drop goal short"
+			last_play_result = "Drop goal short"
+
+func ball_above_head(runner: Runner) -> bool:
+	return ball.global_position.y > runner.skeleton.to_global(runner.joint_position(runner.head)).y
 
 func play_y(pressed: bool, device: int) -> void:
 	if not pressed and device == loose_y_device:
 		loose_y_device = -2
+		toe_reach = 0.0
 		return
-	if receiving_input():
+	var runner := controlled_runner()
+	# A booked pass can still preload a kick. A high ball takes priority for
+	# the runner actually receiving it, and a bouncing ball is open play.
+	var aerial := runner != null and not ball.freeze and ball_above_head(runner)
+	var foot_height := runner != null and not ball.freeze and runner.to_local(ball.global_position).y <= TOE_CONTACT_HEIGHT
+	if receiving_input() and (not pressed or incoming_receiver != runner or (not foot_height and not aerial)) and not (sevens and sevens.defending()):
 		kick_input(pressed, device, Runner.Kick.GRUBBER)
 		return
 	if pressed and phase in [Phase.FLIGHT, Phase.KICK_CHASE, Phase.TRY_LOOSE]:
-		if loose_y_device != -2 or player.leap_time >= 0.0:
+		if loose_y_device != -2 or not runner or runner.leap_time >= 0.0 or ball.freeze or goal_pending:
 			return
-		toe_play_held = ball.global_position.y <= 0.52 and (ball.landed or ball.linear_velocity.y <= 1.2)
-		if not toe_play_held:
-			if not player.can_jump_for(ball):
-				return
-			player.begin_catch_jump(velocity)
-			leap_deflected = false
+		toe_hold_time = 0.0
 		loose_y_device = device
+		toe_runner = null if aerial else runner
+		if aerial:
+			runner.jump_for_ball(ball, velocity if runner == player else tutorial_defense.movement)
+			leap_deflected = false
 		return
-	kick_input(pressed, device, Runner.Kick.GRUBBER)
+	if runner == player: kick_input(pressed, device, Runner.Kick.GRUBBER)
 
 func kick_input(pressed: bool, device: int, kind := Runner.Kick.CHIP) -> void:
 	if receiving_input():
@@ -2236,10 +2500,11 @@ func begin_kick(device: int, kind: int, started_at := -1) -> bool:
 	charge_device = device
 	charge_started_usec = started_at if started_at >= 0 else Time.get_ticks_usec()
 	power = 0.0
-	if kind == Runner.Kick.DROP_GOAL: $HUD/Result.text = ""
+	if kind == Runner.Kick.DROP_GOAL: last_play_result = ""
 	return true
 
 func release_kick(duration: float) -> void:
+	if seven_on_five: seven_on_five = SevenOnFiveRead.new()
 	sample_kick(duration)
 	stop_charge_rumble()
 	possession.enter(Phase.KICK_DROP_BALL)
@@ -2315,6 +2580,26 @@ func drop_goal_line(origin: Vector3) -> Vector3:
 	var ahead := Vector3(posts.x, 0, minf(-0.01, posts.z)).normalized()
 	return ahead.rotated(Vector3.UP, -sweep * drop_sweep_angle())
 
+static func running_acceleration(pace: float) -> float:
+	return lerpf(RUN_ACCELERATION, TOP_END_ACCELERATION, smoothstep(3.4, 6.4, pace))
+
+func chip_chase_pace(forward: Vector3, movement: Vector3, flight: float) -> float:
+	var pace := maxf(0.0, movement.dot(forward))
+	if charge_device < -1: return pace
+	var stick := move_input()
+	var requested := (Vector3(stick.x, 0, stick.y) * Runner.MAX_SPEED).limit_length(player.sprint_speed())
+	var target := requested.dot(forward)
+	if target <= pace or requested.normalized().dot(forward) < 0.94: return pace
+	# Integrate the same acceleration curve as the runner until the oval
+	# comes down to hand height. Steering only ever affects the kick at strike.
+	var step := flight / 8.0
+	var distance := 0.0
+	for i in 8:
+		var next := move_toward(pace, target, running_acceleration(pace) * step)
+		distance += (pace + next) * 0.5 * step
+		pace = next
+	return distance / flight
+
 func kick_velocity(origin: Vector3, movement: Vector3) -> Vector3:
 	var forward := Vector3.FORWARD.rotated(Vector3.UP, kick_aim_yaw)
 	if kick_kind == Runner.Kick.DROP_GOAL:
@@ -2343,7 +2628,7 @@ func kick_velocity(origin: Vector3, movement: Vector3) -> Vector3:
 	var flight_time := LandingMarker.time_to_turf(origin, Vector3.UP * rise, GRAVITY)
 	var inline_weight := maxf(0.0, cos(kick_aim_yaw - kick_entry_yaw))
 	var boot_to_hands := (hands - player.to_global(Runner.KICK_CONTACT)).slide(Vector3.UP)
-	var tap_pace := lerpf(4.2, forward_pace, smoothstep(0.5, 2.0, forward_pace))
+	var tap_pace := maxf(maxf(4.2, forward_pace), chip_chase_pace(forward, movement, time_to_hands))
 	var aimed_speed := lerpf(tap_pace, 15.0 / flight_time, power)
 	var chase_speed := movement.dot(forward) + 4.0 * power / time_to_hands
 	var travel := forward * maxf(aimed_speed, chase_speed)
@@ -2445,62 +2730,73 @@ func update_kick(dt: float, movement: Vector3) -> void:
 			elif free_run < 1.0 and phase_time < 0.30:
 				player.pose_punt(1.0, phase_time / 0.30, power, kick_kind)
 			if resolve_high_catch(dt): return
-			if player.leap_time < 0.0 and (can_chase_kick(movement) or loose_y_device != -2 or toe_cooldown > 0.0) and try_receive(dt):
+			if player.leap_time < 0.0 and (can_chase_kick(player) or loose_y_device != -2 or toe_cooldown > 0.0) and try_receive(dt):
 				return
 			other_kick_fielders(dt)
 
 func other_kick_fielders(dt: float) -> void:
-	if support and support.runner.leap_time < 0.0 and kick_chaser == support.runner and can_chase_kick(support.motion, support.runner):
-		if ball.landed and ball.position.y < 0.48:
-			if support.scoop(ball, dt):
-				var dip := support.pickup_dip
-				var hand := support.scoop_hand
-				change_control()
-				possession.pickup_dip = dip
-				possession.scoop_side = hand
-				secure_ball()
-				return
-		elif receive_support_air(dt):
-			return
+	if nearby_support_gather(dt): return
 	if kick_kind != Runner.Kick.DROP_GOAL and phase_time + (loose_dive_start_time if phase == Phase.LOOSE_DIVE else 0.0) >= course.defense.KICK_READ_TIME:
-		for guard in course.dummies:
-			if (phase != Phase.LOOSE_DIVE or guard != loose_diver) and guard.field_kick(ball, dt):
-				gather_defensive_ball(guard)
-				return
+		nearby_guard_gather(dt)
 
-func can_chase_kick(movement: Vector3, runner: Runner = null) -> bool:
-	if not runner: runner = player
-	if released_by and runner != released_by: return true
-	if kick_kind != Runner.Kick.GRUBBER:
-		return ball.landed or phase_time > 0.43
-	# Finish the kicking stride before reaching. A ground hit alone is not a pickup cue.
-	if phase_time < 0.38:
-		return false
-	var separation := (ball.global_position - runner.global_position).slide(Vector3.UP)
-	var opening_speed := (ball.linear_velocity - movement).dot(separation.normalized())
-	return opening_speed <= 0.25
+func nearby_guard_gather(dt: float) -> bool:
+	for guard in course.dummies:
+		if phase == Phase.LOOSE_DIVE and guard == loose_diver: continue
+		if guard.global_position.distance_squared_to(ball.global_position) > 3.0 ** 2: continue
+		if guard.athlete == toe_runner and (loose_y_device != -2 or toe_cooldown > 0.0): continue
+		if guard.field_kick(ball, dt):
+			gather_defensive_ball(guard)
+			return true
+	return false
+
+# Only the assigned chaser changes running line. Anyone whose hands the
+# loose ball actually reaches is eligible to gather it.
+func nearby_support_gather(dt: float) -> bool:
+	for member in supports:
+		if member.runner.leap_time >= 0.0 or member.runner.global_position.distance_squared_to(ball.global_position) > 3.0 ** 2: continue
+		if possession.chasing_open_kick() and not can_chase_kick(member.runner): continue
+		if not member.field_loose_ball(ball, dt): continue
+		support = member
+		var dip := member.pickup_dip
+		var hand := member.scoop_hand
+		change_control()
+		possession.pickup_dip = dip
+		possession.scoop_side = hand
+		secure_ball()
+		return true
+	return false
+
+func can_chase_kick(runner: Runner) -> bool:
+	if released_by != runner: return true
+	# Finish the striking stride. After that, even a ball moving away can
+	# be caught if it pops up into the runner's arms.
+	if kick_kind == Runner.Kick.GRUBBER: return phase_time >= 0.38
+	if kick_kind == Runner.Kick.CHIP and phase_time >= 0.30 and ball.linear_velocity.y < 0.0:
+		return true
+	return ball.landed or phase_time > 0.43
 
 func try_receive(dt: float) -> bool:
 	if player.leap_time >= 0.0: return false
 	var local := player.to_local(ball.global_position)
-	if toe_cooldown > 0.0:
+	if toe_cooldown > 0.0 and toe_runner == player:
 		var finish := smoothstep(0.13, 0.34, toe_cooldown)
 		if finish > 0.0:
 			player.toe_loose_ball(toe_finish + Vector3.FORWARD * (1.0 - finish) * 0.16, toe_leg, finish)
 		return false
-	if loose_y_device != -2 and toe_play_held:
-		if ball.position.y < 0.54:
-			play_ground_ball(local, dt)
-		else:
-			toe_reach = 0.0
-		return false
-	toe_reach = 0.0
-	if not possession.reach_for_ball(player, local, dt): return false
+	if loose_y_device != -2 and toe_runner == player:
+		return toe_hold_time >= TOE_HOLD and play_ground_ball(player, velocity, dt)
+	if toe_runner == player: toe_reach = 0.0
+	var at := ball.global_position
+	if local.length_squared() <= (2.5 + ball.linear_velocity.length() * dt) ** 2:
+		var grip := player.to_global((player.try_palm(player.right_arm) + player.try_palm(player.left_arm)) * 0.5)
+		at = ball.contact_near(grip, dt)
+	if not possession.reach_for_ball(player, player.to_local(at), dt): return false
+	ball.global_position = at
 	secure_ball()
 	return true
 
 func resolve_high_catch(dt: float) -> bool:
-	if ball.freeze or ball.position.y < Runner.HIGH_BALL: return false
+	if ball.freeze: return false
 	var best := INF
 	var winning_mate: SupportRun
 	var winning_guard: Course.GateDefender
@@ -2519,7 +2815,8 @@ func resolve_high_catch(dt: float) -> bool:
 			best = score
 			winning_guard = guard
 	if not is_finite(best): return false
-	ball.position += ball.linear_velocity * dt
+	var winner := winning_guard.athlete if winning_guard else (winning_mate.runner if winning_mate else player)
+	ball.global_position = winner.leap_contact
 	if winning_guard:
 		gather_defensive_ball(winning_guard)
 	else:
@@ -2540,7 +2837,7 @@ func contest_pass(dt: float) -> bool:
 	return contact != Course.GateDefender.PassContact.NONE
 
 func gather_defensive_ball(guard: Course.GateDefender) -> void:
-	intercepted_pass = phase == Phase.FLIGHT
+	intercepted_pass = phase == Phase.FLIGHT or (phase == Phase.LOOSE_DIVE and possession.loose_dive_from == Phase.FLIGHT)
 	kick_winner = guard
 	possession.capture(guard.athlete, Phase.DEFENDER_GATHER)
 	landing_marker.hide()
@@ -2551,7 +2848,7 @@ func gather_defensive_ball(guard: Course.GateDefender) -> void:
 		var side := 1.0 if player.position.x <= guard.position.x else -1.0
 		duel_return_target.x += side * (course.duel_half_width - 1.0)
 		practice_coach.react(practice_coach.Reaction.TURNOVER)
-		$HUD/CourseProgress.text = "Intercepted · Chase and tackle the defender" if intercepted_pass else "Chase and tackle the defender"
+		set_course_progress("Intercepted · Chase and tackle the defender" if intercepted_pass else "Chase and tackle the defender")
 
 func finish_defensive_gather(dt: float) -> void:
 	phase_time += dt
@@ -2615,7 +2912,7 @@ func finish_defensive_gather(dt: float) -> void:
 			sevens.stoppage(self, "Pass intercepted" if intercepted_pass else "Kick gathered", 1 - sevens.attack, kick_winner.position)
 			return
 		reset_drill(mode_start(), false)
-		$HUD/Result.text = "Defender recovered · retry"
+		last_play_result = "Defender recovered · retry"
 
 # Return toward the gate while the former attacking side folds into cover.
 func run_turnover_return(dt: float) -> Vector3:
@@ -2702,6 +2999,9 @@ func switch_player(defending: bool) -> void:
 	if defending:
 		for guard in course.dummies:
 			if guard.athlete == chosen:
+				loose_y_device = -2
+				toe_runner = null
+				toe_reach = 0.0
 				tutorial_defense.select_guard(guard)
 				break
 	else:
@@ -2745,6 +3045,12 @@ func change_control() -> void:
 	track_carrier_colliders()
 
 func secure_ball() -> void:
+	if phase == Phase.FLIGHT and not ball.landed and not interception.tipper and player != released_by:
+		overlap_pass.caught_by(player)
+		if seven_on_five: seven_on_five.caught(player.position)
+	else:
+		overlap_pass.clear()
+		if seven_on_five: seven_on_five = SevenOnFiveRead.new()
 	if course.open_freeplay() and phase == Phase.KICK_CHASE and released_by == player:
 		if kick_kind == Runner.Kick.GRUBBER: course.sideline.comment(course.sideline.Event.GRUBBER)
 		elif kick_kind == Runner.Kick.CHIP: course.sideline.comment(course.sideline.Event.CHIP)
@@ -2759,39 +3065,52 @@ func secure_ball() -> void:
 	possession.capture(player, Phase.SECURE)
 	landing_marker.hide()
 
-func play_ground_ball(local: Vector3, dt: float) -> void:
-	if local.z > 0.08 or local.z < -0.86 or absf(local.x) > 0.52:
+func play_ground_ball(runner: Runner, motion: Vector3, dt: float) -> bool:
+	# Test the segment travelled this tick against the boot's striking zone.
+	var boot_zone := runner.to_global(Vector3(0, 0.32, -0.48))
+	var contact := ball.contact_near(boot_zone, dt)
+	var local := runner.to_local(contact)
+	if local.y > TOE_CONTACT_HEIGHT or local.z > 0.12 or local.z < -1.04 or absf(local.x) > 0.63:
 		toe_reach = 0.0
-		return
+		return false
 	if toe_reach == 0.0:
 		toe_leg = 0 if local.x >= 0 else 1
-	toe_reach = move_toward(toe_reach, 1.0, dt * 13.0)
-	if player.toe_loose_ball(local, toe_leg, toe_reach) > 0.155:
-		return
-	var forward := -player.global_basis.z
+	toe_reach = move_toward(toe_reach, 1.0, dt * 20.0)
+	if runner.toe_loose_ball(local, toe_leg, toe_reach) > 0.22:
+		return false
+	var forward := -runner.global_basis.z
 	var input := move_input()
 	var desired := Vector3(input.x, 0, input.y).dot(forward) * Runner.MAX_SPEED
-	var pace := move_toward(maxf(0.0, velocity.dot(forward)), maxf(0.0, desired), 2.8)
+	var pace := move_toward(maxf(0.0, motion.dot(forward)), maxf(0.0, desired), 2.8)
 	var speed := clampf(pace + 3.8, 3.8, 10.0)
-	ball.release(forward * speed + Vector3.UP * 0.75, 0.0)
-	ball.angular_velocity = -player.global_basis.x * 18.0
+	ball.landed = false
+	ball.release(forward * speed + Vector3.UP * 0.75, 0.0, ball.TurfResponse.TOE_TOUCH)
+	ball.angular_velocity = -runner.global_basis.x * 18.0
 	landing_marker.mark_grubber(ball.position + forward * speed / ball.roll_drag())
 	kick_kind = Runner.Kick.GRUBBER
-	assign_kick_chase(landing_marker.position)
+	clear_incoming_pass()
+	assign_kick_chase(landing_marker.position, runner)
 	pitch_audio.kick(ball.global_position, 0.15)
 	goal_pending = false
 	possession.enter(Phase.KICK_CHASE, 0.31)
 	toe_finish = local
 	toe_cooldown = 0.34
 	toe_reach = 0.0
+	return true
 
 func launch() -> void:
+	if course.duel == Course.Duel.READY: course.start_live_play()
+	overlap_pass.clear()
+	if course.duel == Course.Duel.LIVE and course.duel_supports == 2 and not duel_pass_released and course.defense.carrier == player and not course.defense.beaten:
+		overlap_pass.watch_release(course.defense.pressure, player, velocity)
+	if course.duel != Course.Duel.OFF: duel_pass_released = true
 	released_by = player
 	interception.begin(ball.global_position, course.dummies)
 	possession.enter(Phase.FLIGHT)
 	$HUD/PowerBar.hide()
 	var delivery := Passing.plan(player, velocity, ball.position, supports, support, pass_side, held_time, power, GRAVITY, course.use_channels)
 	launch_velocity = delivery.velocity
+	if seven_on_five: seven_on_five.released(player.position, launch_velocity.x, course.dummies)
 	support = delivery.preferred
 	incoming_receiver = support.runner if support else null
 	incoming_targeted = delivery.targeted

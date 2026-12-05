@@ -56,6 +56,7 @@ class Role:
 	var mirrored := false
 	var clip: Animation
 	var bones := PackedInt32Array()
+	var upper_tracks := PackedByteArray()
 	var hip_track := 0
 	var hip_parent: Transform3D
 	var shift := Vector3.ZERO
@@ -80,7 +81,7 @@ class Role:
 	func hip_at(time: float) -> Vector3:
 		return hip_parent * clip.position_track_interpolate(hip_track, time)
 
-	func apply(time: float, weight: float) -> void:
+	func apply(time: float, weight: float, upper_time := -1.0) -> void:
 		var rig := actor.skeleton
 		for t in bones.size():
 			var bone := bones[t]
@@ -89,7 +90,8 @@ class Role:
 				if t == hip_track: pos += shift
 				rig.set_bone_pose_position(bone, rig.get_bone_pose_position(bone).lerp(pos, weight))
 			elif clip.track_get_type(t) == Animation.TYPE_ROTATION_3D:
-				var rotation := clip.rotation_track_interpolate(t, time)
+				var sample := upper_time if upper_time >= 0.0 and upper_tracks[t] != 0 else time
+				var rotation := clip.rotation_track_interpolate(t, sample)
 				rig.set_bone_pose_rotation(bone, rig.get_bone_pose_rotation(bone).slerp(rotation, weight))
 
 	func align_origin(world_offset: Vector3) -> void:
@@ -109,6 +111,11 @@ class Role:
 var carrier: Role
 var tackler: Role
 var assist: Role
+var joined_at := -1.0
+var assist_entry_clock := 0.0
+var assist_step := Vector3.ZERO
+var assist_toes := PackedVector3Array()
+var assist_target := Vector3.INF
 var assist_entry_yaw := 0.0
 var assist_yaw := 0.0
 var assist_end_pelvis: Transform3D
@@ -183,6 +190,60 @@ func _init(player: Runner, defender: Role, outcome: Finish, reached_at := -1.0, 
 		var assist_origin := player.skeleton.global_position + origin_shift + player.skeleton.global_basis * offset
 		assist.stage_from_live(assist_origin, assist_yaw, contact)
 
+# A neighbour arriving during the bind can play the third role without
+# restarting either participant or moving the ball back to the entry frame.
+func join_wrap(helper: Role) -> void:
+	assist = helper
+	joined_at = time
+	var actor := carrier.actor
+	var mirror := actor.to_local(helper.actor.global_position).x > 0.0
+	helper.bind("DoubleAssist", mirror)
+	assist_entry_yaw = helper.actor.rotation.y
+	assist_yaw = actor.rotation.y + deg_to_rad(-ASSIST_HEADING if mirror else ASSIST_HEADING)
+	# Enter the helper's recorded steps at their normal cadence. The carrier
+	# may already be well into a shorter two-player take.
+	assist_entry_clock = maxf(CONTACT_POSES[Finish.DOUBLE] / 15.0, helper.clip.length - (carrier.clip.length - time))
+	helper.stage_from_live(helper.actor.skeleton.global_position, assist_yaw, assist_entry_clock)
+	helper.upper_tracks.resize(helper.bones.size())
+	for track in helper.bones.size():
+		var bone := helper.bones[track]
+		while bone >= 0 and bone != helper.actor.lower_spine:
+			bone = helper.actor.skeleton.get_bone_parent(bone)
+		helper.upper_tracks[track] = int(bone >= 0)
+	for toe in helper.actor.forefeet:
+		assist_toes.append(helper.actor.skeleton.to_global(helper.actor.joint_position(toe)))
+
+func place_late_helper(dt: float) -> void:
+	var helper := assist.actor
+	var chest := carrier.actor.skeleton.to_global(carrier.actor.joint_position(carrier.actor.chest))
+	var target := chest.lerp(ball_pose.origin, smoothstep(contact, grounded, time))
+	# The two-hand bind turns into a reach down over the actual grounded ball.
+	# Accelerate into the moving target to give the feet time to cover the gap.
+	var left := helper.skeleton.to_global(helper.joint_position(helper.left_arm[2]))
+	var right := helper.skeleton.to_global(helper.joint_position(helper.right_arm[2]))
+	var near := left if left.distance_squared_to(target) < right.distance_squared_to(target) else right
+	var wanted := (target - near).slide(Vector3.UP) * 5.0
+	if assist_target.is_finite():
+		wanted += ((target - assist_target).slide(Vector3.UP) / dt).limit_length(3.6)
+	assist_target = target
+	assist_step = assist_step.move_toward(wanted.limit_length(helper.sprint_speed()), 14.0 * dt)
+	assist.staging.origin += assist_step * dt
+	# Keep the inside arm on the carrier as the recording changes height.
+	# The outside arm can brace, then the near hand reaches the grounded ball.
+	var arm := helper.left_arm if near == left else helper.right_arm
+	var elbow := helper.skeleton.to_global(helper.joint_position(arm[1]))
+	var surface := lerpf(0.18, Runner.Ball.RADII.x, smoothstep(contact, grounded, time))
+	var grip := target + (near - target).normalized() * surface
+	helper.aim_limb(arm, helper.to_local(grip), helper.to_local(elbow), smoothstep(joined_at, joined_at + 0.13, time), true)
+	# Preserve a loaded toe through the change from the live stride to the wrap.
+	for i in helper.legs.size():
+		var toe := helper.skeleton.to_global(helper.joint_position(helper.forefeet[i]))
+		var pace := lerpf(2.6, 8.0, smoothstep(0.02, 0.12, toe.y - helper.global_position.y))
+		var plant := assist_toes[i].move_toward(toe, pace * dt)
+		plant.y = maxf(helper.global_position.y + 0.015, toe.y)
+		helper.shift_boot(helper.legs[i], plant - toe)
+		assist_toes[i] = helper.skeleton.to_global(helper.joint_position(helper.forefeet[i]))
+
 func advance(dt: float) -> bool:
 	time += dt
 	if carrier_recovery:
@@ -206,15 +267,24 @@ func advance(dt: float) -> bool:
 	carrier.actor.global_position = entry_position + drive
 	carrier.align_origin(origin_shift - drive)
 	carrier.apply(sample_at, blend)
-	var registration := smoothstep(contact, contact + 0.32, time) if assist else blend
+	var registration := smoothstep(contact, contact + 0.32, time) if finish == Finish.DOUBLE else blend
 	if stage_tackler:
 		tackler.align_staged_hip(sample_at, 1.0 - registration)
 	if assist:
-		assist.actor.rotation.y = lerp_angle(assist_entry_yaw, assist_yaw, blend)
+		var assist_clock := sample_at
+		var upper_clock := -1.0
+		var assist_blend := blend
+		if joined_at >= 0.0:
+			var progress := clampf(inverse_lerp(joined_at, carrier.clip.length, sample_at), 0.0, 1.0)
+			assist_clock = lerpf(assist_entry_clock, assist.clip.length, progress)
+			# Preserve the upper-body bind before reaching down to the ball.
+			upper_clock = lerpf(CONTACT_POSES[Finish.DOUBLE] / 15.0, assist.clip.length, progress)
+			assist_blend = smoothstep(joined_at, joined_at + 0.21, sample_at)
+		assist.actor.rotation.y = lerp_angle(assist_entry_yaw, assist_yaw, assist_blend)
 		# Let the helper take his recorded steps around the runner before
 		# reaching the final mark; the primary tackler binds much sooner.
-		assist.align_staged_hip(sample_at, 1.0 - smoothstep(contact, grounded, time))
-		assist.apply(sample_at, blend)
+		assist.align_staged_hip(assist_clock, 1.0 if joined_at >= 0.0 else 1.0 - smoothstep(contact, grounded, time))
+		assist.apply(assist_clock, assist_blend, upper_clock)
 	tackler.apply(sample_at, blend)
 	var actor := carrier.actor
 	# Register the wrap against the moving carrier. Both actors keep their
@@ -246,6 +316,7 @@ func advance(dt: float) -> bool:
 	var center := (left_palm + right_palm) * 0.5
 	var held := entry_ball.interpolate_with(Transform3D(basis, center), blend)
 	update_ball_placement(held, sample_at, dt)
+	if joined_at >= 0.0: place_late_helper(dt)
 	actor.ball_socket.global_transform = ball_pose
 	# Set each palm on its own panel, preserving the authored elbow bend plane.
 	for side: int in [-1, 1]:

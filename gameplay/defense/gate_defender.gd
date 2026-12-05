@@ -5,6 +5,7 @@ signal counter_struck(at: Vector3, speed: float, fend: bool)
 const Pitch = preload("res://gameplay/field/pitch.gd")
 const FrontTackle = preload("res://gameplay/contact/front_tackle.gd")
 const GroundRecovery = preload("res://gameplay/contact/ground_recovery.gd")
+const DivePlant = preload("res://gameplay/contact/dive_plant.gd")
 const HALF_WIDTH := 5.0
 const SHUFFLE_SPEED := 4.2
 const SHUFFLE_ACCELERATION := 14.0
@@ -18,7 +19,10 @@ const LAST_COVER_STEP := 0.38
 # Approximate forward wrist reach (metres) at poses 2 through 6 of TA1016.
 const DIVE_WRIST_REACH := [1.22, 1.26, 1.44, 1.58, 1.72]
 const MISS_LANDING = preload("res://assets/dive_miss.tres")
-const DIVE_REACH_END := 7.0 / 15.0
+const DiveContact = preload("res://gameplay/contact/dive_contact.gd")
+const DIVE_REACH_END := DiveContact.END
+const MISS_ENTRY := 2.0 / 15.0 # TA1002 already descending toward the hands.
+const MISS_HAND_PLANT := 5.0 / 15.0
 const CHASE_PUSH := 1.75 # Additional takeoff speed along the committed reach, m/s.
 const CHASE_AIM_ASSIST := PI / 18.0
 const CHASE_READ_RANGE := 3.4
@@ -46,9 +50,12 @@ var wrong_foot: FrontTackle.Role
 var wrong_foot_time := -1.0
 var fend_age := INF
 var fend_failed := false
+var dive_contact := DiveContact.new()
 var dive_time := -1.0
 var dive_line := Vector3.ZERO
+var dive_entry_line := Vector3.ZERO
 var dive_momentum := Vector3.ZERO
+var slipping_hand := 0
 var missed_dive: FrontTackle.Role
 var observed_carrier: Runner
 var previous_motion := Vector3.ZERO
@@ -72,7 +79,8 @@ func _ready() -> void:
 	wrong_foot = FrontTackle.Role.new(athlete)
 
 func approaching_from_front(carrier_offset: Vector3, motion: Vector3) -> bool:
-	return carrier_offset.z > 0.08 and motion.z < -0.25 and -motion.normalized().z > 0.48
+	var forward := -athlete.global_basis.z
+	return carrier_offset.dot(forward) > 0.08 and -motion.dot(forward) > 0.25 and -motion.normalized().dot(forward) > 0.48
 
 func counter_lands(age: float, earliest: float, latest: float) -> bool:
 	return not fend_failed and age >= earliest and age <= latest
@@ -126,6 +134,7 @@ func reset_gate() -> void:
 	athlete.position = Vector3.ZERO
 	dive_time = -1.0
 	dive_momentum = Vector3.ZERO
+	slipping_hand = 0
 	observed_carrier = null
 	in_tackle = false
 	approach = false
@@ -143,23 +152,38 @@ func reset_gate() -> void:
 func available_to_track() -> bool:
 	return collision_layer != 0 and not in_tackle and not counter_carrier and dive_time < 0.0 and not simulator.is_simulating_physics()
 
+# The point defender keeps the carrier when contact is close or imminent.
+func fixed_on(carrier: Runner, motion: Vector3) -> bool:
+	var gap := carrier.position - position
+	var relative := motion - Vector3(speed_x, 0, speed_z)
+	return gap.length() < 1.7 or (gap + relative * 0.20).length() < 1.2
+
 func running_chase(gap: Vector3, motion: Vector3, travel: Vector3) -> bool:
 	var direction := gap.normalized()
 	return motion.dot(direction) > 2.0 and travel.dot(direction) > 2.0 and travel.dot(motion.normalized()) > 2.0
 
-func chase_dive_line(gap: Vector3, motion: Vector3, travel: Vector3, aim: Vector3, manual: bool) -> Vector3:
+func chase_dive_line(gap: Vector3, motion: Vector3, travel: Vector3, aim: Vector3, manual: bool, acceleration := Vector3.ZERO) -> Vector3:
 	var in_range := gap.length_squared() <= CHASE_READ_RANGE * CHASE_READ_RANGE
 	if not manual and not in_range: return Vector3.ZERO
 	if not running_chase(gap, motion, travel): return Vector3.ZERO
 	if not in_range: return aim
 	var relative := motion - travel
+	# Beyond an ordinary reach the runner must actually be losing the gap.
+	# A manual dive can still gamble on a cut or deceleration.
+	if not manual:
+		var closing_speed := -relative.dot(gap.normalized())
+		if gap.length() > 1.8 and closing_speed * (6.0 / 15.0) < gap.length() - 1.8:
+			return Vector3.ZERO
 	# Predict in the moving tackler's frame. His running velocity is already
 	# carrying him downfield, so the hands only need to cover the remaining gap.
+	var relative_step := relative * LAST_COVER_STEP + acceleration * (0.12 * (LAST_COVER_STEP - 0.06))
+	var closest := Geometry3D.get_closest_point_to_segment(Vector3.ZERO, gap, gap + relative_step) if relative_step.length_squared() > 0.000001 else gap
 	var best_error := INF
 	var lead := aim
 	for i in DIVE_WRIST_REACH.size():
 		var time := (i + 2.0) / 15.0
-		var intercept := gap + relative * time
+		var read_time := minf(0.12, time)
+		var intercept := gap + relative * time + acceleration * read_time * (time - 0.5 * read_time)
 		var error := absf(intercept.length() - (DIVE_WRIST_REACH[i] + CHASE_PUSH * time))
 		if error < best_error:
 			best_error = error
@@ -167,17 +191,23 @@ func chase_dive_line(gap: Vector3, motion: Vector3, travel: Vector3, aim: Vector
 	var angle := aim.signed_angle_to(lead, Vector3.UP)
 	if not manual:
 		# Stay upright if a normal wrap is about to become available.
-		if best_error > 0.17 or absf(angle) > PI / 6.0 or (gap + relative * LAST_COVER_STEP).length() < 0.85:
+		if best_error > 0.17 or absf(angle) > PI / 6.0 or closest.length() < 0.85:
 			return Vector3.ZERO
 		return lead
 	if absf(angle) > PI / 5.0: return aim
 	return aim.rotated(Vector3.UP, clampf(angle, -CHASE_AIM_ASSIST, CHASE_AIM_ASSIST))
 
 func launch_dive(carrier: Runner, line: Vector3, momentum: Vector3, face_line: bool) -> void:
+	slipping_hand = 0
 	dive_line = line
+	dive_entry_line = line
 	dive_momentum = momentum
 	if face_line: athlete.rotation.y = atan2(-line.x, -line.z)
 	preparation.bind("DiveDefender", FrontTackle.defender_on_right(carrier, global_position))
+	var behind := FrontTackle.rear_alignment(carrier, global_position)
+	var rear_quarter := behind >= cos(3.0 * PI / 8.0) and behind < cos(PI / 8.0)
+	var chase := running_chase((carrier.global_position - global_position).slide(Vector3.UP), carrier.last_motion, momentum)
+	dive_contact.start(athlete, carrier, rear_quarter and chase)
 	dive_time = 0.0
 	collision_layer = 0
 	speed_x = 0.0
@@ -214,7 +244,7 @@ func outside_dive_line(gap: Vector3, motion: Vector3, travel: Vector3, accelerat
 	return Vector3.ZERO
 
 func track(dt: float, carrier: Runner, motion: Vector3, in_possession: bool, arm_age: float,
-		cut_time := INF, cut_entry := Vector3.ZERO, cover := Vector3.INF, meet_in := INF, pursuit_target := Vector3.INF, pursuing_carrier := false) -> void:
+		cut_time := INF, cut_entry := Vector3.ZERO, cover := Vector3.INF, meet_in := INF, pursuit_target := Vector3.INF, pursuing_carrier := false, joining_wrap := false) -> void:
 	if recovery or returning_to_gate or counter_carrier or simulator.is_simulating_physics(): return
 	if waiting_for_clearance:
 		if (carrier.global_position - global_position).slide(Vector3.UP).length_squared() < 0.80 * 0.80: return
@@ -229,11 +259,17 @@ func track(dt: float, carrier: Runner, motion: Vector3, in_possession: bool, arm
 	var distance := offset_to_runner.length()
 	var on_ball := in_possession and not cover.is_finite()
 	var counter_active := is_finite(arm_age) or carrier.bump_clip != &""
+	var reading_carrier := on_ball or (in_possession and pursuing_carrier)
+	var acceleration := Vector3.ZERO
+	if reading_carrier and observed_carrier == carrier and dt > 0.0:
+		acceleration = ((motion - previous_motion) / dt).limit_length(18.0)
+	observed_carrier = carrier if reading_carrier else null
+	previous_motion = motion
 	if free_tracking:
 		var closing_on_carrier := in_possession and pursuing_carrier if pursuit_target.is_finite() else on_ball
 		if closing_on_carrier and wrong_foot_time < 0.0 and not counter_active:
 			var travel := Vector3(speed_x, 0, speed_z)
-			var reach := chase_dive_line(offset_to_runner, motion, travel, -athlete.basis.z, false)
+			var reach := chase_dive_line(offset_to_runner, motion, travel, -athlete.basis.z, false, acceleration)
 			if not reach.is_zero_approx():
 				launch_dive(carrier, reach, travel + reach * CHASE_PUSH, false)
 				return
@@ -248,13 +284,8 @@ func track(dt: float, carrier: Runner, motion: Vector3, in_possession: bool, arm
 		if chasing:
 			pursue(dt, offset_to_runner, motion)
 			return
-	var acceleration := Vector3.ZERO
-	if on_ball and observed_carrier == carrier and dt > 0.0:
-		acceleration = ((motion - previous_motion) / dt).limit_length(18.0)
-	observed_carrier = carrier if on_ball else null
-	previous_motion = motion
 	var facing := PI
-	if on_ball and offset_to_runner.z >= -0.45:
+	if (on_ball or joining_wrap) and offset_to_runner.z >= -0.45:
 		var sightline := offset_to_runner + motion * minf(0.10, distance * 0.03)
 		if sightline.length_squared() > 0.01:
 			facing = atan2(-sightline.x, -sightline.z)
@@ -275,10 +306,14 @@ func track(dt: float, carrier: Runner, motion: Vector3, in_possession: bool, arm
 	approach = in_possession and not cover.is_finite() and approaching_from_front(offset_to_runner, motion)
 	fend_age = arm_age
 	if approach and wrong_foot_time < 0.0 and cut_time >= 0.08 and cut_time <= 0.40:
-		var arrival := offset_to_runner.z / -motion.z
+		var local_gap := athlete.global_basis.inverse() * offset_to_runner
+		var local_motion := athlete.global_basis.inverse() * motion
+		var arrival := -local_gap.z / local_motion.z
 		if arrival > 0.07 and arrival < 0.48:
-			var old_line := offset_to_runner.x + (cut_entry.x - speed_x) * arrival
-			var new_line := offset_to_runner.x + (motion.x - speed_x) * arrival
+			var right := -athlete.global_basis.x
+			var slide := Vector3(speed_x, 0, speed_z)
+			var old_line := right.dot(offset_to_runner + (cut_entry - slide) * arrival)
+			var new_line := right.dot(offset_to_runner + (motion - slide) * arrival)
 			if absf(old_line) < 0.55 and absf(new_line) > 0.62 and absf(new_line) > absf(old_line) + 0.25:
 				wrong_foot.bind("WrongFootDefender", new_line < 0.0)
 				wrong_foot_time = 0.0
@@ -423,12 +458,8 @@ func travel_with_jump(dt: float) -> void:
 func field_kick(ball: Runner.Ball, dt: float) -> bool:
 	if athlete.leap_time >= 0.0 or not available_to_track() or wrong_foot_time >= 0.0: return false
 	var local := athlete.to_local(ball.global_position)
-	if local.z > 0.15: return false
-	if local.y < 0.55:
-		return fielding.scoop(ball, dt)
-	fielding.pickup_dip = 0.0
-	fielding.scoop_hand = 0
-	return fielding.catch_air(ball, dt)
+	if local.z > 0.15 and athlete.incoming_over_shoulder(ball, local) <= 0.0: return false
+	return fielding.field_loose_ball(ball, dt)
 
 func reach_for_pass(at: Vector3, ball: Runner.Ball, dt: float) -> PassContact:
 	if not available_to_track() or wrong_foot_time >= 0.0 or athlete.leap_time >= 0.0:
@@ -448,7 +479,8 @@ func reach_for_pass(at: Vector3, ball: Runner.Ball, dt: float) -> PassContact:
 	athlete.turn_to_receive(local, 1.0 - smoothstep(0.9, 2.4, gap.length()), dt)
 	var reach := (1.0 - smoothstep(0.65, 1.2, gap.length())) * athlete.air_reach_weight(local)
 	if reach <= 0.0: return PassContact.NONE
-	var caught := athlete.receive_with_hands(at, ball.global_basis, reach, true)
+	var grip := athlete.receive_with_hands(at, ball.global_basis, reach, true)
+	var caught := athlete.gathering_contact(ball, absf(local.x) > 0.25) or grip
 	# At the edge of a one-handed reach the defender can touch a panel,
 	# but cannot draw the ball into the chest before it passes.
 	if caught:
@@ -517,7 +549,15 @@ func advance(dt: float) -> void:
 			# Stay on the feet in a preparatory crouch. Commit the deep wrap on contact.
 			preparation.apply(t, proximity * 0.75)
 
+func steer_dive(steering: Vector2, dt: float) -> void:
+	var grounded_dt := clampf(DivePlant.QUICK_PLANT - dive_time, 0.0, dt)
+	var line := DivePlant.steer(dive_line, dive_entry_line, steering, deg_to_rad(12.0), grounded_dt)
+	dive_momentum = dive_momentum.rotated(Vector3.UP, dive_line.signed_angle_to(line, Vector3.UP))
+	dive_line = line
+
 func advance_dive(dt: float) -> void:
+	dive_contact.resume(athlete, dive_time)
+	var previous_position := global_position
 	if free_tracking:
 		athlete.rotation.y = rotate_toward(athlete.rotation.y, atan2(-dive_line.x, -dive_line.z), 13.0 * dt)
 	var previous := dive_time
@@ -528,43 +568,71 @@ func advance_dive(dt: float) -> void:
 		global_position += dive_line * (hip.z - preparation.hip_at(previous).z) + dive_momentum * (reach - previous)
 	var landing_weight := smoothstep(0.0, 3.0 / 15.0, dive_time - DIVE_REACH_END)
 	if landing_weight < 1.0:
-		preparation.shift = preparation.hip_parent.basis.inverse() * -hip.slide(Vector3.UP)
-		preparation.apply(reach, smoothstep(0.0, 0.08, reach))
+		# Let the reach pose descend during the crossfade into the miss.
+		var pose_hip := preparation.hip_at(dive_time)
+		preparation.shift = preparation.hip_parent.basis.inverse() * -pose_hip.slide(Vector3.UP)
+		preparation.apply(dive_time, smoothstep(0.0, 0.08, reach))
 	if dive_time <= DIVE_REACH_END: return
 
 	missed_dive.bind("DiveMiss", preparation.mirrored)
-	var start := clampf(previous - DIVE_REACH_END, 0.0, missed_dive.clip.length)
-	var end := minf(dive_time - DIVE_REACH_END, missed_dive.clip.length)
+	var start := clampf(MISS_ENTRY + previous - DIVE_REACH_END, MISS_ENTRY, missed_dive.clip.length)
+	var end := minf(MISS_ENTRY + dive_time - DIVE_REACH_END, missed_dive.clip.length)
 	var landing_hip := missed_dive.hip_at(end)
-	# Keep the takeoff velocity in the air. As the hands and torso meet the
-	# turf (poses 4–8), the captured slide supplies the remaining distance.
+	# Transfer momentum to the signed, mirrored landing track as the hands
+	# plant. Once the torso bears weight, friction shortens the remaining roll.
 	var reach_speed := (hip.z - preparation.hip_at(reach - 1.0 / 15.0).z) * 15.0
 	var airborne_travel := (dive_momentum + dive_line * reach_speed) * (end - start)
-	var slide := (landing_hip - missed_dive.hip_at(start)).slide(Vector3.UP).length()
-	var ground_weight := smoothstep(4.0 / 15.0, 8.0 / 15.0, (start + end) * 0.5)
-	global_position += airborne_travel.lerp(dive_line * slide, ground_weight)
+	var slide := (skeleton.global_basis * (landing_hip - missed_dive.hip_at(start))).slide(Vector3.UP)
+	var sample_time := (start + end) * 0.5
+	var ground_weight := smoothstep(MISS_ENTRY, MISS_HAND_PLANT, sample_time)
+	var ground_travel := slide * lerpf(1.0, 0.55, smoothstep(MISS_HAND_PLANT, 9.0 / 15.0, sample_time))
+	global_position += airborne_travel.lerp(ground_travel, ground_weight)
 	missed_dive.shift = missed_dive.hip_parent.basis.inverse() * -landing_hip.slide(Vector3.UP)
 	missed_dive.apply(end, landing_weight)
+	if slipping_hand != 0 and dt > 0.0 and end >= MISS_HAND_PLANT:
+		var arm := athlete.right_arm if slipping_hand == 2 else athlete.left_arm
+		var shoulder_height := skeleton.to_global(athlete.joint_position(arm[0])).y - global_position.y
+		if shoulder_height <= 0.40:
+			land_glancing_dive((global_position - previous_position) / dt)
 
 func missed_dive_finished() -> bool:
-	return missed_dive.clip != null and dive_time >= DIVE_REACH_END + missed_dive.clip.length
+	return missed_dive.clip != null and dive_time >= DIVE_REACH_END + missed_dive.clip.length - MISS_ENTRY
 
 func dive_reaches(carrier: Runner) -> bool:
-	if dive_time < 1.0 / 15.0 or dive_time > DIVE_REACH_END or simulator.is_simulating_physics(): return false
-	var hips := carrier.skeleton.to_global(carrier.joint_position(carrier.pelvis))
-	var ribs := carrier.skeleton.to_global(carrier.joint_position(carrier.chest))
-	for arm in [athlete.left_arm, athlete.right_arm]:
-		var palm := skeleton.to_global(athlete.joint_position(arm[2]))
-		var nearest := Geometry3D.get_closest_point_to_segment(palm, hips, ribs)
-		if palm.distance_squared_to(nearest) < 0.23 * 0.23: return true
-		# A diving wrap can meet the torso shoulder-first, with the hand already past it.
-		var end := palm
-		for bone: int in [arm[1], arm[0]]:
-			var start := skeleton.to_global(athlete.joint_position(bone))
-			var contact := Geometry3D.get_closest_points_between_segments(start, end, hips, ribs)
-			if contact[0].distance_squared_to(contact[1]) <= 0.12 * 0.12: return true
-			end = start
-	return false
+	if dive_time < 0.0 or simulator.is_simulating_physics(): return false
+	return is_finite(dive_contact.read(athlete, carrier, dive_time))
+
+func glancing_fraction(carrier: Runner) -> float:
+	if dive_time < 0.0 or dive_contact.target != carrier or not is_equal_approx(dive_contact.clock, dive_time): return INF
+	return dive_contact.glance_fraction
+
+func try_glancing_contact(carrier: Runner, before := INF, react_carrier := true) -> void:
+	if glancing_fraction(carrier) >= before: return
+	if react_carrier:
+		carrier.brush_side = dive_contact.brush_side
+		carrier.brush_elapsed = 0.0
+	slipping_hand = dive_contact.touched_hands
+	dive_contact.glance_fraction = INF
+
+func land_glancing_dive(travel: Vector3) -> void:
+	# The recorded plant takes the initial load. Hand the remaining slide and
+	# shoulder roll to the linked body once the player is close to the grass.
+	var roll := dive_line * (1.5 if slipping_hand == 2 else -1.5)
+	roll += Vector3.UP.cross(dive_line)
+	clear_counter_pose_from_turf()
+	var pivot := segment_pose(chest).origin
+	var release_poses: Array[Transform3D] = []
+	for bone: PhysicalBone3D in simulator.get_children():
+		release_poses.append(segment_pose(bone))
+	start_ragdoll()
+	for i in release_poses.size():
+		var bone := simulator.get_child(i) as PhysicalBone3D
+		var pose := release_poses[i]
+		bone.global_transform = pose
+		bone.linear_velocity = travel + roll.cross(pose.origin - pivot)
+		bone.angular_velocity = roll
+	slipping_hand = 0
+	dive_time = -1.0
 
 func begin_recovery() -> void:
 	if simulator.is_simulating_physics():
@@ -584,6 +652,7 @@ func begin_recovery() -> void:
 	down_time = 0.0
 	chasing = false
 	dive_time = -1.0
+	slipping_hand = 0
 	speed_x = 0.0
 	speed_z = 0.0
 	approach = false

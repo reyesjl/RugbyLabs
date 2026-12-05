@@ -32,6 +32,7 @@ var model: Node3D
 var skeleton: Skeleton3D
 var locomotion := AnimationTree.new()
 var ball_socket := Node3D.new()
+var try_plant_grip := Transform3D.IDENTITY
 var sprint_arm := 0
 var sprint_tuck := 0.0
 var shuffle_half_width := 0.18
@@ -53,6 +54,9 @@ var counter_released := false
 var counter_right := Vector3.RIGHT
 var counter_hand := 0
 var counter_patch := Vector3.ZERO
+var brush_side := 0
+var brush_elapsed := 0.0
+const BRUSH_STEP := 0.38
 var bump_clip: StringName
 var bump_time := 0.0
 var cut_feint := 0.0
@@ -86,6 +90,11 @@ var catch_turn := 0.0
 var receive_clip: StringName
 const CATCH_CONTACT := 8.0 / 15.0
 var leap_time := -1.0
+# Keep the caught oval on the reaching side as the original dive slides.
+var dive_grip_offset := Vector3.ZERO
+var dive_held_grip := Transform3D.IDENTITY
+var leap_contact := Vector3.ZERO
+var gather_reach := preload("res://gameplay/ball/gather_reach.gd").new()
 var leap_motion := Vector3.ZERO
 const HIGH_CATCH = preload("res://assets/jump_catch.tres")
 # DCJHRA3: blend in at pose 9, leave the ground at 11, land at 22, release at 25.
@@ -95,6 +104,8 @@ const LEAP_END := 16.0 / 15.0
 const HIGH_BALL := 1.95
 const HIGH_GRIP_HEIGHT := 2.35
 const CONTEST_RADIUS := 5.0
+const JUMP_ASSIST_REACH := 1.05
+const JUMP_ASSIST_SPEED := 1.8
 var neck: int
 var right_collar: int
 var left_collar: int
@@ -235,6 +246,7 @@ func configure_body() -> void:
 	shuffle_ankle_height = ankle.y
 
 func reset_pose() -> void:
+	brush_side = 0
 	leap_time = -1.0
 	receive_clip = &""
 	fend_windup_time = 0.0
@@ -278,6 +290,9 @@ func pose(dt: float, movement: Vector3, side: int, gather: float, extension: flo
 	pose_footwork(dt, movement)
 	field_step.apply(self)
 	ground_sprint_feet(movement)
+	if brush_side != 0:
+		brush_elapsed += dt
+		if brush_elapsed >= BRUSH_STEP: brush_side = 0
 	pose_contact_stance()
 	if leap_time >= 0.0:
 		pose_catch_leap()
@@ -567,13 +582,16 @@ static func kick_contact(kind: Kick) -> Vector3:
 
 var kick_support := Vector3.ZERO
 
-func look_at_ball(at: Vector3, attention: float, dt: float) -> void:
+func look_at_ball(at: Vector3, attention: float, dt: float, tracking_kick := false) -> void:
 	var eye := to_local(skeleton.to_global(joint_position(head)))
 	var direction := to_local(at) - eye
 	var flat := direction.slide(Vector3.UP)
 	var bearing := atan2(-direction.x, -direction.z)
 	var visible_weight := 1.0 - smoothstep(deg_to_rad(100.0), deg_to_rad(140.0), absf(bearing)) * smoothstep(0.10, 0.55, flat.length())
 	var gaze := global_basis.inverse() * skeleton.global_basis * skeleton.get_bone_global_pose(head).basis * head_rest_forward
+	if tracking_kick and direction.z > 0.0 and absf(catch_turn) > 0.08:
+		visible_weight = maxf(visible_weight, smoothstep(0.08, 0.55, absf(catch_turn)))
+		if absf(bearing) > PI * 0.75: bearing = signf(catch_turn) * absf(bearing)
 	var yaw := angle_difference(atan2(-gaze.x, -gaze.z), bearing) * smoothstep(0.10, 0.55, flat.length())
 	var pitch := atan2(direction.y, flat.length()) - atan2(gaze.y, gaze.slide(Vector3.UP).length())
 	var target := Vector2(clampf(yaw, -1.0, 1.0), clampf(pitch, -0.65, 0.78)) * attention * visible_weight
@@ -584,10 +602,16 @@ func look_at_ball(at: Vector3, attention: float, dt: float) -> void:
 	turn_spine(neck, Quaternion.IDENTITY.slerp(rotation_to_ball, 0.58))
 	turn_spine(head, Quaternion.IDENTITY.slerp(rotation_to_ball, 0.42))
 
-func turn_to_receive(local_ball: Vector3, interest: float, dt: float) -> void:
+func turn_to_receive(local_ball: Vector3, interest: float, dt: float, shoulder_read := 0.0) -> void:
 	var bearing := atan2(-local_ball.x, -local_ball.z)
 	var visible := 1.0 - smoothstep(deg_to_rad(108.0), deg_to_rad(137.0), absf(bearing))
 	var desired := clampf(bearing, -0.9, 0.9) * interest * visible * smoothstep(0.08, 0.40, absf(local_ball.x))
+	if shoulder_read > 0.0:
+		# Remember the chosen shoulder as a rear ball crosses the runner's centreline.
+		var side := signf(bearing)
+		if absf(local_ball.x) < 0.25:
+			side = signf(catch_turn) if absf(catch_turn) > 0.05 else 1.0
+		desired = lerpf(desired, side * 0.85, shoulder_read)
 	catch_turn = lerpf(catch_turn, desired, 1.0 - exp(-13.0 * dt))
 	turn_spine(lower_spine, Quaternion(Vector3.UP, catch_turn * 0.4))
 	turn_spine(upper_spine, Quaternion(Vector3.UP, catch_turn * 0.6))
@@ -617,7 +641,7 @@ func prepare_air_catch(center: Vector3, ball_motion: Vector3) -> void:
 	var time := CATCH_CONTACT - arrival
 	apply_action(receive_clip, time, smoothstep(0, 0.12, time), true)
 
-func receive_with_hands(center: Vector3, oval: Basis, weight: float, airborne := false, overhead := false) -> bool:
+func receive_with_hands(center: Vector3, oval: Basis, weight: float, airborne := false, overhead := false, margin := 0.0) -> bool:
 	var local_center := to_local(center)
 	var local_oval := global_basis.inverse() * oval
 	var wide := 0.0 if overhead else smoothstep(0.21, 0.56, absf(local_center.x))
@@ -665,10 +689,10 @@ func receive_with_hands(center: Vector3, oval: Basis, weight: float, airborne :=
 		nearest = minf(nearest, gap)
 		farthest = maxf(farthest, gap)
 	if overhead:
-		return farthest < 0.035
+		return farthest < 0.035 + margin
 	if absf(local_center.x) < 0.22 and local_center.y > 1.13:
-		return farthest < 0.043
-	return nearest < 0.065
+		return farthest < 0.043 + margin
+	return nearest < 0.065 + margin
 
 # Lower over bent knees and turn toward a loose ball, keeping the stride's boot positions.
 func lower_for_pickup(local_ball: Vector3, amount: float, scoop_side := 0, placing := false) -> void:
@@ -720,6 +744,85 @@ func scoop_with_hand(center: Vector3, oval: Basis, side: int, weight: float) -> 
 	var palm := joint_position(arm[2]).lerp(joint_position(arm[3]), 0.73)
 	return skeleton.to_global(palm).distance_to(to_global(panel)) < 0.065
 
+# All fielders use the same posed anatomy to resolve a reachable loose ball.
+func gathering_contact(ball: Ball, allow_single: bool, hand := 0) -> bool:
+	var points := PackedVector3Array()
+	for arm in [left_arm, right_arm]:
+		var palm := to_global(try_palm(arm))
+		var elbow := skeleton.to_global(joint_position(arm[1]))
+		points.append(palm)
+		points.append(palm.lerp(elbow, 0.62))
+	return gather_reach.touches(ball, points, allow_single, hand)
+
+func reach_in_dive(ball: Ball, dt: float, elapsed: float) -> bool:
+	var grip := to_global(try_grip(&"LooseDive"))
+	var center := ball.contact_near(grip, dt)
+	var offset := center - grip
+	if offset.length_squared() > 1.45 ** 2: return false
+	var left := skeleton.to_global(joint_position(left_arm[0]))
+	var right := skeleton.to_global(joint_position(right_arm[0]))
+	var across := left.direction_to(right)
+	var shoulders := left.lerp(right, 0.5)
+	var side := offset.dot(across)
+	# Read the hop while the arms are opening. Fade the lead as the ball
+	# arrives so the wrist aims at the actual panel at contact.
+	var read := smoothstep(0.035, 0.16, elapsed)
+	var lead := ((ball.linear_velocity - last_motion) * 0.06).limit_length(0.22)
+	var target := center + lead * smoothstep(0.18, 0.70, offset.length())
+	var ahead := (grip - shoulders).slide(Vector3.UP)
+	var toward := (target - shoulders).slide(Vector3.UP)
+	var turn := clampf(ahead.signed_angle_to(toward, Vector3.UP), -0.34, 0.34) if toward.length_squared() > 0.0001 else 0.0
+	var interest := read * (1.0 - smoothstep(0.8, 1.45, offset.length()))
+	turn_spine(upper_spine, Quaternion(Vector3.UP, turn * interest))
+	look_at_ball(target, interest, dt)
+	for arm in [left_arm, right_arm]:
+		var sign_side := -1.0 if arm == left_arm else 1.0
+		var shoulder := skeleton.to_global(joint_position(arm[0]))
+		var elbow := skeleton.to_global(joint_position(arm[1]))
+		var wrist := skeleton.to_global(joint_position(arm[2]))
+		var palm := to_global(try_palm(arm))
+		var arm_length := shoulder.distance_to(elbow) + elbow.distance_to(wrist) + wrist.distance_to(palm)
+		var weight := read * (1.0 - smoothstep(arm_length + 0.10, arm_length + 0.47, shoulder.distance_to(target)))
+		# The near hand can wrap the inside panel on its own. The far arm
+		# follows only as far as its shoulder allows.
+		var wide := smoothstep(0.15, 0.45, absf(side))
+		var normal := (across * sign_side).lerp(target.direction_to(shoulder), wide)
+		var panel := target + normal.normalized() * Ball.RADII.x
+		aim_limb(arm, to_local(wrist + panel - palm), to_local(elbow), weight, true)
+	if not gathering_contact(ball, true): return false
+	dive_grip_offset = to_local(ball.global_position) - to_local(grip)
+	dive_grip_offset.y = 0.0
+	dive_held_grip = global_transform.affine_inverse() * ball.global_transform
+	return true
+
+func carry_dive_gather(dt: float, elapsed: float) -> void:
+	# Preserve the acquisition point, even when only the outside hand got
+	# there, then lower the secured ball with the captured landing.
+	var center := try_grip(&"LooseDive") + dive_grip_offset
+	var touch := try_contact_time(&"LooseDive")
+	center.y = lerpf(maxf(Ball.RADII.x, center.y), Ball.RADII.x, smoothstep(touch - 0.13, touch, elapsed))
+	dive_held_grip.origin = dive_held_grip.origin.move_toward(center, 5.0 * dt)
+	var flat := Quaternion(Vector3.RIGHT, -PI * 0.5)
+	dive_held_grip.basis = Basis(dive_held_grip.basis.get_rotation_quaternion().slerp(flat, 1.0 - exp(-14.0 * dt)))
+	ball_socket.transform = dive_held_grip
+	receive_with_hands(ball_socket.global_position, ball_socket.global_basis, 1.0, true)
+
+func incoming_over_shoulder(ball: Ball, local: Vector3) -> float:
+	if ball.rolling_on_turf() or local.z <= 0.0 or ball.linear_velocity.y >= 0.0 or last_motion.length_squared() <= 1.0:
+		return 0.0
+	var arrival := ball.time_to_catch_height(global_position.y + 1.30)
+	if arrival < 0.0 or arrival > 1.15: return 0.0
+	var relative_travel := global_basis.inverse() * (ball.linear_velocity - last_motion)
+	var intercept := (local + relative_travel * arrival).slide(Vector3.UP)
+	var miss := intercept.distance_to(Vector3.FORWARD * 0.30)
+	return (1.0 - smoothstep(0.75, 1.65, miss)) * smoothstep(0.06, 0.55, local.z)
+
+func gathering_interest(ball: Ball) -> float:
+	var offset := ball.global_position - to_global(Vector3(0, 1.18, -0.28))
+	var travel := ball.linear_velocity - last_motion
+	var t := clampf(-offset.dot(travel) / maxf(0.001, travel.length_squared()), 0.0, 0.16)
+	return 1.0 - smoothstep(0.8, 1.65, (offset + travel * t).length())
+
 func can_jump_for(ball: Ball) -> bool:
 	var offset := ball.global_position - global_position
 	return leap_time < 0.0 and not ball.freeze and offset.y >= HIGH_BALL and offset.slide(Vector3.UP).length_squared() <= CONTEST_RADIUS * CONTEST_RADIUS
@@ -728,6 +831,25 @@ func begin_catch_jump(motion: Vector3) -> void:
 	leap_time = 0.0
 	leap_motion = motion.slide(Vector3.UP)
 	receive_clip = &"JumpCatch"
+
+# Project both the ball and the runner to the descending catch height. Apply
+# the adjustment once at takeoff so input and ball changes cannot steer a jumper in midair.
+func jump_correction(ball: Ball, motion: Vector3) -> Vector3:
+	if ball.linear_velocity.y > 0.0: return Vector3.INF
+	var t := ball.time_to_catch_height(global_position.y + HIGH_GRIP_HEIGHT)
+	if t < LEAP_PLANT + 0.18 * LEAP_AIR or t > LEAP_PLANT + 0.78 * LEAP_AIR:
+		return Vector3.INF
+	var hands := to_global(Vector3.FORWARD * 0.30)
+	var miss := (ball.global_position - hands + (ball.linear_velocity - motion) * t).slide(Vector3.UP)
+	if miss.length_squared() > JUMP_ASSIST_REACH * JUMP_ASSIST_REACH: return Vector3.INF
+	var push := (miss / t).limit_length(JUMP_ASSIST_SPEED)
+	var heading := motion.slide(Vector3.UP).normalized()
+	# A lateral adjustment should never brake away more than 8% of the run-up.
+	return push + heading * maxf(0.0, -0.08 * motion.length() - push.dot(heading))
+
+func jump_for_ball(ball: Ball, motion: Vector3) -> void:
+	var correction := jump_correction(ball, motion)
+	begin_catch_jump(motion + correction if correction.is_finite() else motion)
 
 func read_high_ball(ball: Ball, motion: Vector3, gravity: float) -> void:
 	if not can_jump_for(ball) or ball.linear_velocity.y > 0.0: return
@@ -753,15 +875,25 @@ func reaching_overhead() -> bool:
 
 func high_catch_error(ball: Ball, dt: float) -> float:
 	var flight := (leap_time - LEAP_PLANT) / LEAP_AIR
-	if not reaching_overhead(): return INF
-	var at := ball.global_position + ball.linear_velocity * dt
+	var grip := (try_palm(right_arm) + try_palm(left_arm)) * 0.5
+	if not reaching_overhead():
+		# At takeoff or landing, an oval that reaches the waiting hands can
+		# still be cradled. Only the high take gets the full overhead reach.
+		if grip.distance_squared_to(to_local(ball.global_position)) > 0.50 ** 2 or not gathering_contact(ball, false): return INF
+		leap_contact = ball.global_position
+		return grip.distance_to(to_local(leap_contact)) + 0.12 * absf(flight - 0.5)
+	var at := ball.contact_near(to_global(grip), dt)
 	var local := to_local(at)
 	var eye := to_local(skeleton.to_global(joint_position(head)))
-	if local.y < eye.y or local.distance_to(eye) > 0.85 or local.z > 0.15: return INF
+	var overhead := local.y >= eye.y
+	if local.distance_to(eye) > 0.85 or local.z > 0.15: return INF
+	if not overhead and grip.distance_to(local) > 0.27: return INF
 	turn_to_receive(local, 1.0, dt)
-	var grip := (try_palm(right_arm) + try_palm(left_arm)) * 0.5
 	var error := grip.distance_to(local) + 0.12 * absf(flight - 0.5)
-	if not receive_with_hands(at, ball.global_basis, 1.0, true, true): return INF
+	var grip_closed := receive_with_hands(at, ball.global_basis, 1.0, true, overhead, 0.015)
+	var cradled := gathering_contact(ball, false)
+	if not grip_closed and not cradled: return INF
+	leap_contact = at if grip_closed else ball.global_position
 	return error
 
 static func catch_leap_height(elapsed: float) -> float:
@@ -814,11 +946,19 @@ func try_grip(clip: StringName) -> Vector3:
 	if clip == &"TryStanding": center.y -= Ball.RADII.x * 0.70
 	return center
 
-func pose_try(dt: float, motion: Vector3, clip: StringName, time: float, weight: float, holding: bool) -> void:
+func pose_try(dt: float, motion: Vector3, clip: StringName, time: float, weight: float, holding: bool, reach_side := 0.0, windup: StringName = &"", plant_sample := 0.0) -> void:
 	pose(dt, motion, 0, 0, 0, 0, 0)
 	model.position *= 1.0 - weight
 	model.quaternion = model.quaternion.slerp(Quaternion(Vector3.UP, PI), weight)
-	apply_action(clip, time, weight)
+	var takeoff_blend := smoothstep(0.0, 0.12, time) if windup != &"" else 1.0
+	if takeoff_blend < 1.0:
+		# Carry the last loaded stride across the cut to the captured takeoff.
+		apply_action(windup, plant_sample, weight)
+		apply_action(clip, time, weight * takeoff_blend)
+	else:
+		apply_action(clip, time, weight)
+	if not is_zero_approx(reach_side):
+		turn_spine(upper_spine, Quaternion(Vector3.UP, -deg_to_rad(12.0) * reach_side * weight))
 	if clip == &"TryLongDive":
 		var head_at := to_local(skeleton.to_global(joint_position(head)))
 		var spine_at := to_local(skeleton.to_global(joint_position(upper_spine)))
@@ -833,12 +973,13 @@ func pose_try(dt: float, motion: Vector3, clip: StringName, time: float, weight:
 	# while preserving the captured horizontal reach and elbow bend.
 	var center := try_grip(clip)
 	var fit_y := maxf(Ball.RADII.x, lerpf(center.y, Ball.RADII.x, lowering)) - center.y
+	var reach_offset := global_basis.inverse() * motion.normalized().cross(Vector3.UP) * (0.09 * reach_side)
 	for arm in [right_arm, left_arm]:
 		if arm == left_arm and clip == &"TryRunning": continue
 		if arm == right_arm and clip in [&"TryLeftDive", &"TryLongDive"]: continue
 		var wrist := to_local(skeleton.to_global(joint_position(arm[2])))
 		var elbow := to_local(skeleton.to_global(joint_position(arm[1])))
-		aim_limb(arm, wrist + Vector3.UP * fit_y, elbow, weight)
+		aim_limb(arm, wrist + Vector3.UP * fit_y + reach_offset, elbow, weight)
 	center = try_grip(clip)
 	center.y = maxf(center.y, Ball.RADII.x)
 	if clip in [&"TryLeftDive", &"TryLongDive", &"TryReachDive", &"LooseDive"]:
@@ -847,6 +988,8 @@ func pose_try(dt: float, motion: Vector3, clip: StringName, time: float, weight:
 		center.y = lerpf(center.y, Ball.RADII.x, lowering)
 	ball_socket.position = ball_socket.position.lerp(center, weight)
 	ball_socket.quaternion = ball_socket.quaternion.slerp(Quaternion(Vector3.RIGHT, -PI / 2.0), weight)
+	if takeoff_blend < 1.0:
+		ball_socket.transform = try_plant_grip.interpolate_with(ball_socket.transform, takeoff_blend)
 	if clip in [&"TryReachDive", &"LooseDive"]:
 		receive_with_hands(ball_socket.global_position, ball_socket.global_basis, weight)
 
@@ -1079,12 +1222,15 @@ func ground_sprint_feet(movement: Vector3) -> void:
 		var shift := (sprint_plants[i] - toe).slide(Vector3.UP).limit_length(0.085)
 		shift.y = maxf(0.0, 0.025 - height)
 		shift *= strength * (1.0 - smoothstep(0.065, 0.115, height))
-		var ankle := skeleton.to_global(joint_position(leg[2]))
-		var knee := skeleton.to_global(joint_position(leg[1]))
-		var boot := skeleton.get_bone_global_pose(leg[2]).basis.orthonormalized()
-		aim_limb(leg, to_local(ankle + shift), to_local(knee), 1.0)
-		var calf := skeleton.get_bone_global_pose(leg[1]).basis.orthonormalized()
-		skeleton.set_bone_pose_rotation(leg[2], (calf.inverse() * boot).get_rotation_quaternion())
+		shift_boot(leg, shift)
+
+func shift_boot(leg: PackedInt32Array, world_offset: Vector3) -> void:
+	var ankle := skeleton.to_global(joint_position(leg[2]))
+	var knee := skeleton.to_global(joint_position(leg[1]))
+	var boot := skeleton.get_bone_global_pose(leg[2]).basis.orthonormalized()
+	aim_limb(leg, to_local(ankle + world_offset), to_local(knee), 1.0)
+	var calf := skeleton.get_bone_global_pose(leg[1]).basis.orthonormalized()
+	skeleton.set_bone_pose_rotation(leg[2], (calf.inverse() * boot).get_rotation_quaternion())
 
 # Prefer the swinging boot; at rest the trailing boot can step through.
 func recovery_foot() -> int:
@@ -1096,15 +1242,26 @@ func recovery_foot() -> int:
 func pose_contact_stance() -> void:
 	var drop := 0.075 * plant_weight
 	drop += 0.30 * fend_support.length()
+	var brush := 0.0
+	if brush_side != 0:
+		brush = smoothstep(0.0, 0.075, brush_elapsed) * (1.0 - smoothstep(0.10, BRUSH_STEP, brush_elapsed))
+		drop += 0.10 * brush
+		turn_spine(lower_spine, Quaternion(Vector3.BACK, brush_side * 0.31 * brush))
+		turn_spine(upper_spine, Quaternion(Vector3.UP, -brush_side * 0.18 * brush))
 	if drop <= 0.0 and cut_unload <= 0.0:
 		return
 	var shift := Vector3(0.0, 0.032 * cut_unload - drop, 0.0) + fend_support
+	shift.x -= brush_side * 0.085 * brush
 	model.position += shift
 	for i in legs.size():
 		var leg := legs[i]
 		var side := 1 if i == 0 else -1
 		var ankle := to_local(skeleton.to_global(joint_position(leg[2])))
 		ankle -= shift
+		if brush > 0.0 and side == -brush_side:
+			# Put the free boot wider for one step; the planted sole stays put.
+			var free_boot := smoothstep(0.09, 0.19, ankle.y)
+			ankle += Vector3(side * 0.13, 0.04, -0.10) * free_boot * brush
 		if side == plant_side:
 			ankle = ankle.lerp(to_local(plant_position), plant_weight)
 		var foot := skeleton.get_bone_global_pose(leg[2]).basis.orthonormalized()

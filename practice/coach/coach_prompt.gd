@@ -14,15 +14,19 @@ func _ready() -> void:
 	bubble.shadow_size = 3
 	hide()
 
-func present(camera: Camera3D, anchor: Vector3, nearby: bool, controller: bool) -> void:
+func present(camera: Camera3D, anchor: Vector3, nearby: bool, controller: bool, loose_ball := false) -> void:
 	visible = not camera.is_position_behind(anchor)
 	if not visible: return
 	position = camera.unproject_position(anchor).round()
-	var texture: Texture2D = Prompts.ACCEPT if controller else Prompts.ENTER
+	var texture: Texture2D = Prompts.ENTER
+	var binding := "Enter"
+	if controller:
+		texture = Prompts.XBOX["Left stick"] if loose_ball else Prompts.ACCEPT
+		binding = "Press left stick" if loose_ball else "A"
 	if nearby != in_range or texture != glyph:
 		in_range = nearby
 		glyph = texture
-		accessibility_name = ("A to talk" if controller else "Enter to talk") if nearby else "Coach"
+		accessibility_name = (binding + " to talk") if nearby else "Coach"
 		queue_redraw()
 
 func _draw() -> void:

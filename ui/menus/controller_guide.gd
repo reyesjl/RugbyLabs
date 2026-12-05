@@ -10,7 +10,8 @@ const SECTIONS := {
 		["Shoulder bump", "Flick right stick up", "Tap I"],
 		["Stiff arm", "Hold right stick down", "Hold K"],
 		["Choose stiff-arm side", "Lean right stick left / right while holding down", "Hold K + J / L"],
-		["Ground the ball near the line", "Tap A to place / hold to dive / full bar for big or long", "Tap T to place / hold to dive / full bar for big or long"],
+		["Ground the ball near the line", "Tap A to place / hold to dive", "Tap T to place / hold to dive"],
+		["Aim a try finish", "Left stick to bend the last step / reach in flight", "Movement keys to bend the last step / reach in flight"],
 	],
 	"Passing": [
 		["Pass left / right", "LT / RT", "Q / E"],
@@ -35,8 +36,8 @@ const SECTIONS := {
 	"Loose ball": [
 		["Switch to marked runner · tap again to cycle", "Tap LB", "Tap Tab"],
 		["Dive onto a loose ball", "Aim and tap A", "Aim and tap T"],
-		["Jump for a high ball", "Tap Y", "Tap G"],
-		["Toe a loose ball ahead", "Hold Y", "Hold G"],
+		["Jump for a ball above your head", "Tap Y", "Tap G"],
+		["Play a rolling or knee-high ball on", "Keep Y held while chasing", "Keep G held while chasing"],
 		["Recall the ball", "Click right stick (R3)", "Press H"],
 	],
 	"Practice & menus": [

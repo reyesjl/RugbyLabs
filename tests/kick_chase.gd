@@ -18,6 +18,10 @@ func run() -> void:
 		if not await chase(scenario[0], scenario[1], scenario[2]):
 			quit(1)
 			return
+	if not await chase(2.0, 0.07, true, 4.2):
+		push_error("Short chip failed when accelerating from jog into the chase")
+		quit(1)
+		return
 	drill.reset_drill()
 	drill.kick_input(true, -1)
 	drill.open_menu()
@@ -35,7 +39,7 @@ func press_x(pressed: bool) -> void:
 	event.pressed = pressed
 	drill._unhandled_input(event)
 
-func chase(pace: float, hold: float, keep_running: bool) -> bool:
+func chase(pace: float, hold: float, keep_running: bool, chase_pace := -1.0) -> bool:
 	drill.reset_drill()
 	drill.player.position.x = -20.0
 	drill.player.rotation.y = 0.24
@@ -56,6 +60,7 @@ func chase(pace: float, hold: float, keep_running: bool) -> bool:
 	for tick in 440:
 		await physics_frame
 		var travel := motion if keep_running or not departed else Vector3.ZERO
+		if departed and chase_pace >= 0.0: travel = motion.normalized() * chase_pace
 		drill.player.position += travel * DT
 		drill.update_pass(DT, travel)
 		if drill.phase == Drill.Phase.KICK_CHASE:

@@ -1,8 +1,11 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://gameplay/drill.gd" id="1"]
 
 [ext_resource type="PackedScene" path="res://practice/practice_ground.tscn" id="Ground"]
+[ext_resource type="Texture2D" path="res://assets/tutorial/xbox_button_color_y.svg" id="JumpButton"]
+
+[ext_resource type="Theme" path="res://ui/training_ui.tres" id="FieldUI"]
 
 [node name="RunningAndPassing" type="Node3D"]
 script = ExtResource("1")
@@ -20,6 +23,39 @@ shadow_enabled = true
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
+[node name="JumpPrompt" type="PanelContainer" parent="HUD"]
+visible = false
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -29
+offset_right = -29
+offset_top = -22
+offset_bottom = -22
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme = ExtResource("FieldUI")
+theme_type_variation = &"FieldPanel"
+
+[node name="Row" type="HBoxContainer" parent="HUD/JumpPrompt"]
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Controller" type="TextureRect" parent="HUD/JumpPrompt/Row"]
+custom_minimum_size = Vector2(28, 28)
+texture = ExtResource("JumpButton")
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
+
+[node name="Keyboard" type="Label" parent="HUD/JumpPrompt/Row"]
+text = "G"
+
+[node name="Action" type="Label" parent="HUD/JumpPrompt/Row"]
+text = "Jump catch"
+
 [node name="PlayerMarker" type="Polygon2D" parent="HUD"]
 color = Color(0.15, 0.06, 0.07, 0.90)
 antialiased = true
@@ -36,15 +72,23 @@ anchor_bottom = 1.0
 mouse_filter = 2
 theme_override_constants/margin_bottom = 18
 
-[node name="CourseProgress" type="Label" parent="HUD"]
-anchor_right = 0.5
-offset_left = 29
-offset_right = -8
-offset_top = 24
+[node name="CourseProgress" type="MarginContainer" parent="HUD"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme = ExtResource("FieldUI")
+theme_override_constants/margin_bottom = 18
+
+[node name="Card" type="PanelContainer" parent="HUD/CourseProgress"]
+visible = false
+size_flags_horizontal = 4
+size_flags_vertical = 8
+mouse_filter = 2
+theme_type_variation = &"FieldPanel"
+
+[node name="Caption" type="Label" parent="HUD/CourseProgress/Card"]
+horizontal_alignment = 1
 autowrap_mode = 3
-theme_override_colors/font_shadow_color = Color(0.03, 0.09, 0.1, 0.85)
-theme_override_constants/shadow_outline_size = 2
-theme_override_font_sizes/font_size = 18
 
 [node name="Stamina" type="ColorRect" parent="HUD"]
 anchor_top = 1.0
@@ -112,15 +156,3 @@ anchor_bottom = 1.0
 offset_right = 4.0
 mouse_filter = 2
 color = Color(0.66, 0.97, 0.78, 1)
-
-[node name="Result" type="Label" parent="HUD"]
-anchor_left = 0.5
-anchor_right = 1.0
-offset_left = 8.0
-offset_right = -29.0
-offset_top = 24
-horizontal_alignment = 2
-autowrap_mode = 3
-theme_override_colors/font_shadow_color = Color(0.03, 0.09, 0.1, 0.85)
-theme_override_constants/shadow_outline_size = 2
-theme_override_font_sizes/font_size = 22

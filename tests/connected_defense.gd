@@ -85,16 +85,83 @@ func test_skip() -> void:
 		if game.course.defense.carrier == receiver: break
 	check(game.player == receiver and game.course.defense.pressure != first, "A real skip pass did not transfer pressure toward the new receiver")
 
+func test_seam_join(side: int) -> void:
+	game.start_duel(false, 2, 2)
+	game.course.duel = game.course.Duel.LIVE
+	var guards := game.course.dummies
+	var first := guards[0 if side > 0 else 1]
+	var helper := guards[1 if side > 0 else 0]
+	var carrier := game.player
+	carrier.rotation.y = 0.0
+	carrier.position = (first.home + helper.home) * 0.5
+	first.position = carrier.position + Vector3(-0.24 * side, 0, -0.85)
+	helper.position = carrier.position + Vector3(1.2 * side, 0, -0.4)
+	var line := game.course.defense
+	line.assign(carrier, Vector3.FORWARD * 4.0, guards, game.supports)
+	line.pressure = first
+	line.assign(carrier, Vector3.FORWARD * 4.0, guards, game.supports)
+	check(line.seam_helper == helper, "Straight seam carry should bring the adjacent shoulder into play")
+	game.begin_tackle(Vector3.FORWARD * 4.0, first)
+	var hit := game.tackle
+	check(hit.assist == null, "Helper bound before physically arriving")
+	helper.position = carrier.position + Vector3(0.8 * side, 0, -0.35)
+	helper.athlete.look_at(carrier.global_position)
+	game._physics_process(DT)
+	check(game.tackle == hit and hit.assist == helper.preparation and hit.time > hit.contact, "Arriving helper restarted or missed the existing wrap")
+
+# Start from the coach's normal spacing and let both defenders reach contact
+# on their feet. A hand-placed helper would miss regressions in the seam read.
+func test_live_seam() -> void:
+	game.start_duel(false, 2, 2)
+	game.course.duel_carrier_slot = 1
+	game.reset_drill(game.mode_start())
+	game.square_contacts = 0
+	game.pad = PAD
+	axis(JOY_AXIS_LEFT_X, 0.0)
+	axis(JOY_AXIS_LEFT_Y, -0.92)
+	var last_toes := PackedVector3Array()
+	var largest_step := 0.0
+	var wrist_gap := INF
+	var joined := false
+	for frame in 260:
+		await physics_frame
+		game._physics_process(DT)
+		if not game.tackle: continue
+		var hit := game.tackle
+		if not hit.assist:
+			if hit.time - hit.contact > game.course.defense.JOIN_WINDOW: break
+			continue
+		joined = hit.joined_at > hit.contact
+		var helper := hit.assist.actor
+		var toes := PackedVector3Array()
+		for bone in helper.forefeet:
+			toes.append(helper.skeleton.to_global(helper.joint_position(bone)))
+		if not last_toes.is_empty():
+			for i in toes.size():
+				if maxf(toes[i].y, last_toes[i].y) < 0.16:
+					largest_step = maxf(largest_step, toes[i].distance_to(last_toes[i]))
+		last_toes = toes
+		if hit.time >= hit.carrier.clip.length - DT:
+			for arm in [helper.left_arm, helper.right_arm]:
+				var wrist := helper.skeleton.to_global(helper.joint_position(arm[2]))
+				wrist_gap = minf(wrist_gap, wrist.distance_to(game.ball.global_position))
+			break
+	check(joined, "Straight run from the coach's gate did not bring the second shoulder into the live wrap")
+	check(wrist_gap < 0.32 and largest_step < 0.16, "Late helper lost the grounded ball or jumped across the turf")
+	axis(JOY_AXIS_LEFT_Y, 0.0)
+
 func replay() -> void:
 	game = preload("res://gameplay/drill.tscn").instantiate()
 	root.add_child(game)
 	game.select_mode(game.tutorial.FREEPLAY)
 	game.set_physics_process(false)
 	for side: int in [-1, 1]:
+		test_seam_join(side)
 		test_handoff(2, 2, side)
 		test_handoff(6, 5, side)
 	test_depth_and_pass()
 	await test_skip()
+	await test_live_seam()
 	game.free()
 	if not failed: print("Connected defense passed: mirrored channel handoffs, straightening, cover, depth and pass reads")
 	quit(1 if failed else 0)

@@ -9,6 +9,9 @@ func replay() -> void:
 	game.set_physics_process(false)
 	for entry: Vector3 in [Vector3(0, 0, -45), Vector3(0, 0, -49.5), Vector3(0, 0, -52), Vector3(0, 0, -65), Vector3(35.1, 0, -52)]:
 		game.start_duel(false, 2, 2)
+		# Keep both passing options available for the no-pass coaching read.
+		for i in game.supports.size():
+			game.supports[i].runner.position = entry + Vector3(-4.0 if i == 0 else 4.0, 0, 1.5)
 		game.course.duel = game.course.Duel.LIVE
 		game.practice_coach.quiet_rep = false
 		game.player.position = entry
@@ -20,7 +23,7 @@ func replay() -> void:
 		var expect_try := entry.z in [-49.5, -52.0] and entry.x == 0.0
 		var min_z := game.ball.position.z
 		var called_on_pitch := false
-		var failure := game.practice_coach.Reaction.WORK_THE_OVERLAP_FAILURE
+		var failure := game.practice_coach.Reaction.WORK_THE_OVERLAP_NO_PASS
 		for tick in 400:
 			game._physics_process(DT)
 			min_z = minf(min_z, game.ball.position.z)

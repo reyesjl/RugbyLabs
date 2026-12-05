@@ -24,7 +24,7 @@ func reset(game) -> void:
 	game.tutorial_defense.switch_to_nearest(game.course.dummies, game.player)
 
 func input_event(game, event: InputEvent) -> void:
-	if event.is_echo() or not event.is_pressed() or game.phase == game.Phase.LOOSE_DIVE: return
+	if event.is_echo() or game.phase == game.Phase.LOOSE_DIVE: return
 	if event is InputEventJoypadButton and event.device != game.pad: return
 	var switch: bool = event is InputEventKey and event.physical_keycode == KEY_TAB
 	var dive: bool = event is InputEventKey and event.physical_keycode == KEY_T
@@ -32,11 +32,13 @@ func input_event(game, event: InputEvent) -> void:
 		switch = event.button_index == JOY_BUTTON_LEFT_SHOULDER
 		dive = event.button_index == JOY_BUTTON_A
 	var jump: bool = (event is InputEventKey and event.physical_keycode == KEY_G) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_Y)
-	if jump and game.contestable_flight():
+	if jump:
 		var guard: Guard = game.tutorial_defense.selected
-		if guard and guard.available_to_track() and guard.athlete.can_jump_for(game.ball):
-			guard.athlete.begin_catch_jump(Vector3(guard.speed_x, 0, guard.speed_z))
-	elif switch:
+		if not event.is_pressed() or (game.contestable_flight() and guard and guard.available_to_track()):
+			game.play_y(event.is_pressed(), event.device if event is InputEventJoypadButton else -1)
+		return
+	if not event.is_pressed(): return
+	if switch:
 		game.switch_player(true)
 	elif dive and game.contestable_flight() and is_instance_valid(game.tutorial_defense.selected):
 		game.begin_loose_dive(game.tutorial_defense.selected)
@@ -52,11 +54,9 @@ func tick(game, dt: float) -> void:
 		guard = defense.selected
 	if is_instance_valid(guard) and not guard.in_tackle:
 		var start := guard.position
-		var contact: bool = defense.advance(dt, game.move_input(), game.player, null, game.jockey_held())
+		game.manual_contact_guard = guard
+		defense.advance(dt, game.move_input(), game.player, null, game.jockey_held(), true)
 		game.course.defense.limit_standing_step(guard, start, game.course.dummies, dt)
-		if contact and game.carrying_into_contact() and not game.player.committed_to_jump():
-			game.begin_tackle(game.velocity, guard)
-			return
 	if game.phase == game.Phase.GATHER and game.charge_device == CPU_DEVICE:
 		gather_seconds += dt
 		if gather_seconds >= pass_charge:
